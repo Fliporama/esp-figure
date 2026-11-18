@@ -838,6 +838,15 @@ def auto_view(surf, sym, xyz, n=600):
     return best[1]
 
 
+def method_text(out):
+    """method.txt of a run, with the solvent-convention sentence added to its caption when the run used a solvent but
+    was made before the code wrote that sentence (SOLV_NOTE, 2026-11-18). The file itself is not changed."""
+    t = (Path(out) / "method.txt").read_text(encoding="utf-8")
+    if re.search(r"^solvent: implicit", t, re.M) and SOLV_NOTE.strip() not in t:
+        t = re.sub(r"^(caption: .*)$", lambda m: m.group(1) + SOLV_NOTE, t, count=1, flags=re.M)
+    return t
+
+
 def colormap(style):
     """Same convention in every style: red = negative, blue = positive."""
     from matplotlib.colors import LinearSegmentedColormap
@@ -856,7 +865,7 @@ def panel(names, labels=None, style="rainbow", out="runs/panel.png", root="runs"
     runs = []
     for n in names:
         d = Path(root) / n
-        cap, log = ((d / f).read_text(encoding="utf-8") for f in ("caption.txt", "method.txt"))
+        cap, log = (d / "caption.txt").read_text(encoding="utf-8"), method_text(d)
         m = re.search(rf"^{style}_esp\.png: colour scale -(\S+) to", cap, re.M)
         if not m:
             sys.exit(f"panel: {d} has no {style}_esp.png in caption.txt; render it first")
@@ -888,7 +897,7 @@ def panel(names, labels=None, style="rainbow", out="runs/panel.png", root="runs"
     fig, axs = plt.subplots(1, len(runs), figsize=(5.2 * len(runs) + 1.0, 5.2 * asp + 1.1), dpi=200, squeeze=False)
     fig.subplots_adjust(left=0.01, right=0.9, top=0.84, bottom=0.02, wspace=0.04)
     for k, (ax, x) in enumerate(zip(axs[0], runs)):
-        x["de"] = f"ΔE = {(x['e'] - e0) * 627.5095:+.2f} kcal/mol" if same else "ΔE n/a (different molecule or level)"
+        x["de"] = f"ΔE(elec.) = {(x['e'] - e0) * 627.5095:+.2f} kcal/mol" if same else "ΔE n/a (different molecule or level)"
         ax.imshow(x["img"])
         ax.axis("off")
         ax.set_title(f"({chr(97 + k)}) {x['label']}", loc="left", fontsize=13, pad=30)
@@ -901,7 +910,7 @@ def panel(names, labels=None, style="rainbow", out="runs/panel.png", root="runs"
     fig.savefig(out, bbox_inches="tight", pad_inches=0.15, facecolor="white")
     plt.close(fig)
     txt = [f"{out.name}: ESP maps, {style} colour scale -{lim} to +{lim} a.u. (red = negative, blue = positive), "
-           f"same limits in every panel; ΔE relative to the lowest-energy panel" + ("" if same else " (not given: runs differ)")]
+           f"same limits in every panel; ΔE = electronic energy (SCF, incl. solvation and D3 if used) relative to the lowest-energy panel, not a free energy: no zero-point, thermal or entropy terms, one conformer each" + ("" if same else " (not given: runs differ)")]
     txt += [f"({chr(97 + k)}) {x['label']} [{n}]: {x['de']}; {x['hb']} H-bond(s); {x['cap']}" for k, (x, n) in enumerate(zip(runs, names))]
     out.with_suffix(".txt").write_text("\n".join(txt) + "\n", encoding="utf-8")
     print(f"wrote {out} and {out.with_suffix('.txt')}")
@@ -944,22 +953,6 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         print("--view auto picked --view=" + ",".join(f"{c:.2f}" for c in view))
     ex = esp_extrema(surf, sym, xyz) if extrema else []
     loc = esp_local_extrema(surf, sym, xyz) if extrema == "all" else []
-    cam = np.asarray(view, float) if view is not None else ev[2]   # camera direction of the ESP pictures (tilt 0)
-    cam = cam / np.linalg.norm(cam)
-    nrm = surf.compute_normals(point_normals=True, cell_normals=False).point_data["Normals"] if ex else None
-    for e in ex + loc:   # on the back if the surface lies between the point and the camera
-        n = nrm[surf.find_closest_point(e["point"])]
-        n = n if n @ (e["point"] - xyz.mean(0)) > 0 else -n   # outward
-        e["normal"] = n
-        start = e["point"] + 0.3 * n          # off the surface first: a ray from a rim point would graze it
-        e["front"] = not len(surf.ray_trace(start, start + 100 * cam)[0])
-        e["view"] = ",".join(f"{c:.2f}" for c in (e["point"] - xyz.mean(0)) / np.linalg.norm(e["point"] - xyz.mean(0)))
-    # Drawn only with the expected sign: a minimum at V > 0 (a dip between C-H groups) or a maximum at V < 0 (an H inside
-    # a negative region) says little. Prominence over the surroundings can't tell them apart: on PAM3 the carbonyl O
-    # minima stand out by only 1.2-1.8 kcal/mol, like the trivial ones (1.0-2.0). extrema.txt still lists all.
-    for e in loc:
-        e["drawn"] = e["front"] and (e["value"] < 0) == (e["kind"] == "min")
-
     def markers(p):   # a label drawn over the molecule for a back-side point would sit on the wrong atoms
         front = [e for e in ex if e["front"]]
         for e in front if not loc else []:    # with all extrema the global ones get a coloured ball below
@@ -1030,6 +1023,28 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         aim(p, tilt, axis, shift, flat)
         p.screenshot(path)
         p.close()
+
+    if ex:   # on the back if the surface lies between the point and the camera
+        p = pv.Plotter(off_screen=True, window_size=(1600, 1000))   # the ESP pictures' camera (tilt 0), for its position
+        p.add_mesh(surf)
+        aim(p)
+        eye = np.array(p.camera.position)
+        p.close()
+        nrm = surf.compute_normals(point_normals=True, cell_normals=False).point_data["Normals"]
+    for e in ex + loc:
+        n = nrm[surf.find_closest_point(e["point"])]
+        n = n if n @ (e["point"] - xyz.mean(0)) > 0 else -n   # outward
+        e["normal"] = n
+        # From just off the surface (a ray from a rim point would graze it) to the camera itself: the camera has
+        # perspective, so a ray parallel to the view direction misses lobes in front of off-centre points (2026-11-18).
+        start = e["point"] + 0.24 * n         # top of the 0.12 Å ball drawn 0.12 Å off the surface
+        e["front"] = not len(surf.ray_trace(start, eye)[0])
+        e["view"] = ",".join(f"{c:.2f}" for c in (e["point"] - xyz.mean(0)) / np.linalg.norm(e["point"] - xyz.mean(0)))
+    # Drawn only with the expected sign: a minimum at V > 0 (a dip between C-H groups) or a maximum at V < 0 (an H inside
+    # a negative region) says little. Prominence over the surroundings can't tell them apart: on PAM3 the carbonyl O
+    # minima stand out by only 1.2-1.8 kcal/mol, like the trivial ones (1.0-2.0). extrema.txt still lists all.
+    for e in loc:
+        e["drawn"] = e["front"] and (e["value"] < 0) == (e["kind"] == "min")
 
     cmaps = {st: colormap(st) for st in ("rainbow", "rwb")}
     shoot(out / "ball.png")
@@ -1181,7 +1196,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
     if hbond_lines:
         notes.append("H-bonds drawn: " + (", ".join(f"{sym[h]}{h + 1}···{sym[a]}{a + 1} {np.linalg.norm(xyz[h] - xyz[a]):.2f} Å"
                                                 for h, a in hb) or "none") + f" (H on N/O, acceptor > 3 bonds away, < {HB_CUT} Å)")
-    cap.write_text((out / "method.txt").read_text(encoding="utf-8") + "\n".join(notes) +
+    cap.write_text(method_text(out) + "\n".join(notes) +
                    f"\nrendering: PyVista {pv.__version__}, VTK {'.'.join(map(str, pv.vtk_version_info))}\n", encoding="utf-8")
     print(f"wrote PNGs to {out}")
 

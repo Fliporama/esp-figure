@@ -18,6 +18,14 @@ What is still open, by size. Finished work and the dated development log are in 
 - Optional science: a pentamer (the middle unit is closer to the polymer than a trimer's), 6-31+G(d,p) or
   `--ref-level` for quoted numbers.
 
+## Figure fixes (found 2026-11-18 on the PAM3 `--ref-level` panels; F1–F3 done the same day)
+
+| # | Problem | Likely cause / fix | Cost |
+|---|---|---|---|
+| F4 | Default view can hide a global extremum (ext's V_s,max) | With `--extrema all`, pick `--view auto` when a global extremum is on the back (behaviour change: ask first) | ~1 h |
+| F5 | Panel shows ΔE only | ΔG in the panel when both runs have `--freq` data at one level; better after M1 | ~1 day |
+| F6 | 1–2 px outline where lobes overlap; balls on the outline look detached | Left from the per-triangle visibility; per-pixel compositing would remove it. Cosmetic, not planned | — |
+
 ## Small improvements (under a day each)
 
 | # | Change | Source | Why | Cost |
