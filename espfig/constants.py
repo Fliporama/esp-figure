@@ -29,7 +29,7 @@ CONFS = 50       # conformers tried in the MMFF conformer search (SMILES input o
 HB_CUT = 2.5     # Å; H···N/O closer than this (and >3 bonds apart) counts as an intramolecular H-bond
 LEVEL = "B3LYP/6-31G(d)"
 # --ref-level: analysis single point at the level checked against Gaussian 16 + Multiwfn on acrylic acid (2026-11-16:
-# ESP at their surface vertices MAE 0.03 kcal/mol). PySCF has no 6-311+G(d,p) for Br.
+# ESP at their surface vertices MAE 0.03 kcal/mol). PySCF has no 6-311+G(d,p) for Sc-Kr.
 REF_BASIS = "6-311+G(d,p)"
 # ESP-fitted charges (--charges): Merz-Singh-Kollman radii (Å) on 4 shells, and Breneman-Wiberg CHelpG radii (Å) on a grid
 MK_RADII = {"H": 1.20, "C": 1.50, "N": 1.50, "O": 1.40, "F": 1.35, "P": 1.80, "S": 1.75, "Cl": 1.70}
@@ -58,6 +58,14 @@ XYZ_ELEMENTS = {"Ga", "Ge", "As", "Se", "Kr"}
 HEAVY_BASIS = "def2-SVP"
 # Jmol-style colours; unknown elements fall back to pink (#ff69b4) so they stand out
 COLORS = {"H": "#f2f2f2", "C": "#7f7f7f", "N": "#1f3fff", "O": "#ff1f1f", "S": "#e6c619", "Cl": "#1fd01f",
-          "F": "#90e050", "P": "#ff8000", "Si": "#f0c8a0", "Br": "#a62929", "I": "#940094", "B": "#ffb5b5",
+          "F": "#90e050", "P": "#ff8000", "Si": "#f0c8a0", "Br": "#a62929", "B": "#ffb5b5",
           "Li": "#cc80ff", "Na": "#ab5cf2", "K": "#8f40d4", "Mg": "#8aff00", "Ca": "#3dff00", "Al": "#bfa6a6",
-          "Fe": "#e06633", "Cu": "#c88033", "Zn": "#7d80b0", "Se": "#ffa100"}
+          "Fe": "#e06633", "Cu": "#c88033", "Zn": "#7d80b0", "Se": "#ffa100",
+          # everything else .xyz input accepts, from Jmol's table (argbsCpk in org/jmol/c/PAL.java), checked 2026-12-28
+          "Ga": "#c28f8f", "Ge": "#668f8f", "As": "#bd80e3", "Kr": "#5cb8d1", "Rb": "#702eb0", "Sr": "#00ff00",
+          "Y": "#94ffff", "Zr": "#94e0e0", "Nb": "#73c2c9", "Mo": "#54b5b5", "Tc": "#3b9e9e", "Ru": "#248f8f",
+          "Rh": "#0a7d8c", "Pd": "#006985", "Ag": "#c0c0c0", "Cd": "#ffd98f", "In": "#a67573", "Sn": "#668080",
+          "Sb": "#9e63b5", "Te": "#d47a00", "I": "#940094", "Xe": "#429eb0", "Cs": "#57178f", "Ba": "#00c900",
+          "La": "#70d4ff", "Hf": "#4dc2ff", "Ta": "#4da6ff", "W": "#2194d6", "Re": "#267dab", "Os": "#266696",
+          "Ir": "#175487", "Pt": "#d0d0e0", "Au": "#ffd123", "Hg": "#b8b8d0", "Tl": "#a6544d", "Pb": "#575961",
+          "Bi": "#9e4fb5", "Po": "#ab5c00", "At": "#754f45", "Rn": "#428296"}
