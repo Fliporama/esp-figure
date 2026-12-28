@@ -4,7 +4,7 @@ You know chemistry and want an electrostatic potential (ESP) figure for a paper 
 nothing to a figure you can defend. Every option is listed in the [README](../README.md); `esp-figure calc -h` prints them.
 
 The example molecule is acrylic acid, `C=CC(=O)O`, because the tool was checked against Gaussian 16 + Multiwfn on it.
-Times are from one laptop using 3 cores.
+On 3 laptop cores this page's runs took: draft 1 minute, standard 10 minutes, final 4–5 minutes more.
 
 ## 1. Install
 
@@ -117,7 +117,7 @@ Check these lines in `method.txt` before you use a figure:
 | `geometry` | says `optimised geometry`, or names the run it came from; `(draft)` alone means force field only |
 | `level of theory`, `analysis level` | the geometry's level, and with `--ref-level` the level of the ESP |
 | `SCF energy` | `converged: True`; otherwise don't use the run |
-| `intramolecular H-bonds` | the shape you expect |
+| `intramolecular H-bonds` | the shape you expect (`n/a` with `.xyz` input: look at the first run, or `render --hbonds`) |
 | `ESP range on surface` | lies inside your colour limits |
 
 `caption.txt` contains the surface (0.001 a.u. electron density), the level, the versions, the colour limits and, in solvent, what exactly is
