@@ -20,7 +20,7 @@ Figure style: the default 1600×1000 PNG; no journal requirements.
 
 **Features** (`esp_figure.py calc | render | panel`; README lists every option):
 - Input SMILES or `.xyz`. Guards refuse unsupported elements, odd electron counts (unless `--spin`) and
-  unspecified stereo before any compute. Supported with SMILES: H C N O F Si P S Cl Br; Z > 36 via `.xyz`
+  unspecified stereo before any compute. Supported with SMILES: H C N O F Si P S Cl Br; Ga–Kr (6-31G(d)) and Z > 36 via `.xyz`
   (def2-SVP + ECP mixed basis).
 - Geometry: RDKit 50 conformers / MMFF; `--rerank N` (DFT single points), `--opt` (geomeTRIC, restart from
   `opt_traj.xyz`, `--opt-conv qchem` for floppy chains), `--no-hbond`.

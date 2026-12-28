@@ -63,13 +63,15 @@ SOLVENTS = {"water": 78.3553}   # dielectric constants for --solvent (PySCF/Gaus
 PAM3 = "C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O"
 # Elements with both MMFF94 parameters and a 6-31G(d) basis in PySCF (no I: 6-31G(d) stops before it)
 ELEMENTS = {"H", "C", "N", "O", "F", "Si", "P", "S", "Cl", "Br"}
+# .xyz input only (no MMFF94 types): 4p elements that PySCF's 6-31G(d) still covers, kept at 6-31G(d) (no ECP)
+XYZ_ELEMENTS = {"Ga", "Ge", "As", "Se", "Kr"}
 # .xyz input only (no MMFF): Z > 36 atoms get this basis + its ECP, every other atom keeps 6-31G(d) (user, 2026-11-13)
 HEAVY_BASIS = "def2-SVP"
 # Jmol-style colours; unknown elements fall back to pink (#ff69b4) so they stand out
 COLORS = {"H": "#f2f2f2", "C": "#7f7f7f", "N": "#1f3fff", "O": "#ff1f1f", "S": "#e6c619", "Cl": "#1fd01f",
           "F": "#90e050", "P": "#ff8000", "Si": "#f0c8a0", "Br": "#a62929", "I": "#940094", "B": "#ffb5b5",
           "Li": "#cc80ff", "Na": "#ab5cf2", "K": "#8f40d4", "Mg": "#8aff00", "Ca": "#3dff00", "Al": "#bfa6a6",
-          "Fe": "#e06633", "Cu": "#c88033", "Zn": "#7d80b0"}
+          "Fe": "#e06633", "Cu": "#c88033", "Zn": "#7d80b0", "Se": "#ffa100"}
 
 
 def read_xyz(path):
@@ -296,11 +298,11 @@ def check_input(sym, charge, spin=0, xyz=False):
     """Refuse what the method can't do, before any compute: unsupported elements, open-shell (radical) molecules
     without an explicit spin, and spins that don't fit the electron count. xyz=True also allows Z > 36 (def2 + ECP)."""
     from pyscf.data.elements import charge as Z
-    bad = sorted(set(sym) - ELEMENTS - (set(heavy_atoms(sym)) if xyz else set()))
+    bad = sorted(set(sym) - ELEMENTS - ((XYZ_ELEMENTS | set(heavy_atoms(sym))) if xyz else set()))
     if bad:
         sys.exit(f"unsupported element(s) {', '.join(bad)}: MMFF94 + 6-31G(d) cover only {', '.join(sorted(ELEMENTS))}"
-                 + (f"; elements with Z > 36 ({HEAVY_BASIS} + ECP) need .xyz input"
-                    if not xyz and any(Z(s) > 36 for s in bad) else ""))
+                 + (f"; {', '.join(sorted(XYZ_ELEMENTS))} (6-31G(d)) and elements with Z > 36 ({HEAVY_BASIS} + ECP)"
+                    " need .xyz input" if not xyz and any(Z(s) > 30 for s in bad) else ""))
     n = sum(Z(s) for s in sym) - charge
     if spin == 0 and n % 2:
         sys.exit("odd number of electrons (radical / open-shell): give --spin (N_alpha - N_beta, e.g. 1 for a "

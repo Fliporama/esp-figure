@@ -45,6 +45,12 @@ with tempfile.TemporaryDirectory() as root:
     f.write_text("2\nhydrogen bromide\nH 0 0 0\nBr 0 0 1.414\n")
     assert "def2" not in (calc(str(f), "hbr", root=root) / "method.txt").read_text(encoding="utf-8")
 
+    f = Path(root) / "h2se.xyz"   # Se (Z = 34): .xyz only, 6-31G(d), no ECP
+    f.write_text("3\nhydrogen selenide\nSe 0 0 0\nH 1.460 0 0\nH -0.034 1.460 0\n")
+    log = (calc(str(f), "h2se", root=root) / "method.txt").read_text(encoding="utf-8")
+    assert "def2" not in log and "6-31G(d)" in log, log
+    refused("need .xyz input", "[SeH2]", "x", root=root)
+
     refused("need .xyz input", "CI", "x", root=root)
     f = Path(root) / "fr.xyz"   # def2 stops at Rn (Z = 86)
     f.write_text("1\nfrancium\nFr 0 0 0\n")

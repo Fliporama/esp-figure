@@ -99,7 +99,7 @@ and unpack it so that `/root/multiwfn/<version>/Multiwfn_noGUI` exists, or unpac
 Every other option works without it.
 
 Elements with Z > 36 (e.g. I) are supported from `.xyz` input with def2-SVP + ECP on
-those atoms only.
+those atoms only. Ga, Ge, As, Se and Kr are supported from `.xyz` with 6-31G(d) (no ECP).
 
 `render`: `--extrema` marks the ESP minimum and maximum; `--extrema all` also marks every local minimum (cyan) and
 maximum (gold) on the surface, like Multiwfn, and lists them in `extrema.txt` (acrylic acid matches Multiwfn's 6 maxima
