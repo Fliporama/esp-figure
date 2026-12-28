@@ -216,13 +216,13 @@ def report(m, spec, uniq, bad, missing, minima, picks, pick, window, confs, T, m
             out.append(f"population {name}: {w[grp].sum():.3f}; {shift(grp, 1)[grp].sum():.3f} / {shift(grp, -1)[grp].sum():.3f} if the whole group is +1 / -1 kcal/mol off")
     out += ["", "ESP sites: strongest local surface extremum nearest to each atom, or group of equivalent atoms; minima < 0 and maxima > 0 only. "
             "Mean and SD over the conformers that have the site ('seen': their summed weight)",
-            f"{'site':<22}{'kind':<5}{'seen':>6}{'mean':>9}{'SD':>8}{'lowest':>9}{'highest':>9}"]
+            f"{'site':<26} {'kind':<5}{'seen':>6}{'mean':>9}{'SD':>8}{'lowest':>9}{'highest':>9}"]
     rows = []
     for c, kind in {k for u in uniq for k in u["sites"]}:
         has = np.array([(c, kind) in u["sites"] for u in uniq])
         v, x = np.array([u["sites"][c, kind] for u in uniq if (c, kind) in u["sites"]]), w[has] / w[has].sum()
         a, sd = mean(v, x)
-        rows.append((kind == "max", -abs(a), f"{','.join(f'{s}{i + 1}' for i, s in enumerate(sym) if site[i] == c):<22}{kind:<5}{w[has].sum():6.2f}{a:+9.4f}{sd:8.4f}{v.min():+9.4f}{v.max():+9.4f}"))
+        rows.append((kind == "max", -abs(a), f"{','.join(f'{s}{i + 1}' for i, s in enumerate(sym) if site[i] == c):<26} {kind:<5}{w[has].sum():6.2f}{a:+9.4f}{sd:8.4f}{v.min():+9.4f}{v.max():+9.4f}"))
     out += [r[2] for r in sorted(rows)]
     out += ["", "What these numbers cannot show:",
             f"- Sampling: only {len(uniq)} of at least {len(minima)} minima. A shape the search missed or that was not picked has weight 0 here"
