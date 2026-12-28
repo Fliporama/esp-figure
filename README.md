@@ -15,45 +15,56 @@ Red = negative, blue = positive.*
 
 ## Install
 
+New to the tool? Follow the short guide: [docs/guide.md](docs/guide.md).
+
 Everything is free and comes from `pip`; nothing else has to be downloaded by hand,
 except Multiwfn for the optional `--igm` (see below).
-Needs Python 3.10+ on Linux or macOS. **On Windows, use WSL** (PySCF does not run
-natively on Windows): `wsl --install -d Ubuntu` in an admin PowerShell, reboot, then
+Needs Python 3.10 or newer on Linux (macOS should work but is not tested). **On Windows, use WSL** (PySCF does
+not run natively on Windows): `wsl --install -d Ubuntu` in an admin PowerShell, reboot, then
 do the rest inside Ubuntu.
 
 ```bash
+sudo apt update && sudo apt install -y git python3-venv libegl1 libgl1 libxrender1    # Ubuntu/WSL; graphics libraries for the pictures
 git clone https://github.com/Fliporama/esp-figure.git && cd esp-figure
-sudo apt install -y python3-venv libgl1 libxrender1      # Ubuntu/WSL only
 python3 -m venv ~/esp-venv && source ~/esp-venv/bin/activate
-pip install --prefer-binary pyscf rdkit pyvista vtk matplotlib pillow geometric pyscf-dispersion
+pip install --prefer-binary -e .                         # the esp-figure command and everything it needs
 python tests/test_water.py                               # ~1 min, should print "ok"
 ```
 
-Tests: `tests/test_*.py` (features) and `tests/sanity/*.py` (checks against reference numbers: Multiwfn NCI,
-literature frequencies, IR intensities, ...). `python tests/run_all.py` runs them all (several hours, real DFT);
-`python tests/run_all.py water extrema` runs only matching ones.
+In a new terminal, run `source ~/esp-venv/bin/activate` again before using `esp-figure`.
+To update: `git pull`, then the same `pip install` line. The graphics libraries are not optional for `render`: without
+EGL it crashes with "Segmentation fault". No display is needed (a harmless `bad X server connection` or `libEGL`
+warning may print).
 
-`geometric` is needed for `--opt`, `pyscf-dispersion` for `--d3`. Rendering is
-offscreen, so no display is needed (a harmless `bad X server connection` warning may print).
+**On a server or virtual machine**, `bash scripts/setup_linux.sh` does the last three steps, tests `calc` and `render` on
+water and prints settings that suit the machine. It never uses `sudo`: if a system package is missing it prints the
+command. Without admin rights `calc` still works; copy `runs/<name>/` to your own computer and `render` there.
 
 **Big machines:** PySCF uses all cores and, by default, at most 4 GB of RAM (the rest goes
 to scratch files, which is slow). For large jobs such as `--freq`, raise the limit
 (in MB) and put scratch on a large local disk:
 
 ```bash
+export OMP_NUM_THREADS=16              # cores per calculation, if you share the machine
 export PYSCF_MAX_MEMORY=64000          # e.g. 64 GB
 export PYSCF_TMPDIR=/path/to/big/disk  # default ~/.cache/esp-scratch
 ```
+
+**Many calculations:** put one command per line in a text file and run
+`python scripts/run_queue.py jobs.txt`. It runs them one after another, keeps a log of each, continues after a failure and
+skips finished ones when started again. To keep it running after you log out, see the [guide](docs/guide.md).
 
 ## Use
 
 ```bash
 # 1. Chemistry (minutes). Input: a SMILES string or an .xyz file.
-python esp_figure.py calc "C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O" --name pam3s
+esp-figure calc "C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O" --name pam3s
 
 # 2. Figures (seconds). Re-run freely to change the look.
-python esp_figure.py render pam3s [--style rwb|rainbow|both] [--limit 0.06,0.03] [--view=x,y,z|auto]
+esp-figure render pam3s [--style rwb|rainbow|both] [--limit 0.06,0.03] [--view=x,y,z|auto]
 ```
+
+`python esp_figure.py ...` in the repository folder is the same command. Results go to `runs/` in the folder you are in.
 
 The example is a syndiotactic polyacrylamide trimer (~3 min on a laptop).
 **Stereocentres must be specified** (`@`/`@@`): a SMILES like `CC(C(N)=O)CC(C(N)=O)CC(C)C(N)=O`
@@ -72,7 +83,7 @@ force-field draft.
 
 ### Options
 
-`calc` (run `python esp_figure.py calc -h` for details):
+`calc` (run `esp-figure calc -h` for details):
 
 | Option | What it does |
 |---|---|
@@ -94,8 +105,9 @@ force-field draft.
 | `--charge Q` | total charge for `.xyz` input |
 
 **Multiwfn for `--igm`:** download the Linux noGUI build from the Multiwfn website by hand (it has a CAPTCHA)
-and unpack it so that `/root/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it anywhere and point the
-`MULTIWFN` environment variable at the executable (e.g. `export MULTIWFN=$HOME/multiwfn/Multiwfn_noGUI`; a glob works too). Details: `docs/multiwfn-nci-check.md`.
+and unpack it so that `~/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it anywhere and point the
+`MULTIWFN` environment variable at that file (e.g. `export MULTIWFN=/opt/multiwfn/Multiwfn_noGUI`; a glob works too). The file
+must be executable (`chmod +x`). Details: `docs/multiwfn-nci-check.md`.
 Every other option works without it.
 
 Elements with Z > 36 (e.g. I) are supported from `.xyz` input with def2-SVP + ECP on
@@ -139,6 +151,17 @@ negative ESP, blue positive.
   gas phase ~20 %. Use `--solvent water` for anything about aqueous systems, and add `--ref-level` for final
   numbers: `calc --ref-level --solvent water` reproduces the Gaussian extrema within 0.4 % (`tests/test_reflevel.py`). UV-Vis has no sanity check at all;
   IR and IGM in solvent are untested.
+
+## Code and tests
+
+`esp_figure.py` is the command and re-exports the public functions of the package `espfig/`: `constants.py` (every fixed
+choice of the method, with its reason), `geometry.py` (input, conformers, H-bonds), `calc.py` (the DFT run and
+`method.txt`), `surface.py` (surface, ESP, extrema), `analyses.py` (`--freq`, `--ir`, `--nci`, `--igm`, `--charges`, ...),
+`figures.py` (`render`, `panel`) and `cli.py` (options).
+
+`tests/test_*.py` test the features and `tests/sanity/*.py` check against reference numbers (Multiwfn NCI,
+literature frequencies, IR intensities, ...). `python tests/run_all.py` runs them all (several hours, real DFT);
+`python tests/run_all.py water extrema` runs only matching ones.
 
 ## Citing
 
