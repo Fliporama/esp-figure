@@ -240,7 +240,7 @@ def geometry(spec, charge=None, no_hbond=False, top=1, spin=0):
         return sym, xyz, charge, f"geometry read from {Path(spec).name}" + (
             f" (optimised at {src[1]} in run {src[0]})" if src else ""), m
     if spin:
-        sys.exit("--spin needs 3D coordinates (.xyz input): MMFF94 has no radical atom types, so it can't build an open-shell geometry")
+        sys.exit("--spin needs .xyz input (or a .mol or .sdf file with 3D coordinates): MMFF94 has no radical atom types, so it can't build an open-shell geometry")
     m = Chem.MolFromSmiles(smi)
     check_input([a.GetSymbol() for a in Chem.AddHs(m).GetAtoms()], charge, spin)
     if len(Chem.GetMolFrags(m)) > 1:   # RDKit embeds the parts on top of each other (O.O: 0.00 Å) and MMFF ignores their contacts
