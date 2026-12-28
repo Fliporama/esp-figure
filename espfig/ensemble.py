@@ -156,12 +156,12 @@ def merge(runs, fr, perms):
     return out
 
 
-def report(m, spec, uniq, bad, missing, merged, minima, picks, pick, window, confs, T, meso, site):
+def report(m, spec, uniq, bad, missing, minima, picks, pick, window, confs, T, meso, site):
     """The text of ensemble.txt."""
     sym = [a.GetSymbol() for a in m.GetAtoms()]
     g = np.array([u["copies"] / u["sigma"] for u in uniq])
     use_g = all("G" in u for u in uniq)
-    dE, V = (np.array([u["e"] for u in uniq]) - min(u["e"] for u in uniq)) * KCAL, {}
+    dE = (np.array([u["e"] for u in uniq]) - min(u["e"] for u in uniq)) * KCAL
     en = dE
     if use_g:
         G, GR = (np.array([u[k] for u in uniq]) * KCAL for k in ("G", "Grrho"))
@@ -173,8 +173,6 @@ def report(m, spec, uniq, bad, missing, merged, minima, picks, pick, window, con
     lo, hi = min(rgs), max(rgs)
     ext = np.array([u["rg"] > (lo + hi) / 2 for u in uniq])
     flat = hi / lo < 1.05                         # all shapes equally big: the label would be noise
-    for k, i in (("V_min", 0), ("V_max", 1)):
-        V[k] = np.array([u["ex"][i]["value"] for u in uniq])
     mean = lambda v, w: (w @ v, np.sqrt(w @ (v - w @ v) ** 2))
     once = sum(n == 1 for *_, n in minima)
     out = [f"input: {spec}", f"level of theory: {uniq[0]['level']}; geometries as in each run's method.txt",
@@ -187,9 +185,9 @@ def report(m, spec, uniq, bad, missing, merged, minima, picks, pick, window, con
         out.append(f"WARNING: {r['run']} left out: {'; '.join(r['bad'])}")
     if missing:
         out.append(f"WARNING: INCOMPLETE, no result for {', '.join(missing)}: weights below ignore them; rerun the same command")
-    out += [f"distinct final minima: {len(uniq)}" + (f" (merged: {'; '.join(u['run'] + ' = ' + ', '.join(u['same']) for u in uniq if u['same'])})" if merged else ""),
+    out += [f"distinct final minima: {len(uniq)}" + (f" (merged: {'; '.join(u['run'] + ' = ' + ', '.join(u['same']) for u in uniq if u['same'])})" if any(u["same"] for u in uniq) else ""),
             "",
-            f"weights at {T:g} K from " + (f"FREE ENERGIES dG: rigid rotor + harmonic frequencies (unscaled) with quasi-RRHO entropy (Grimme 2012, {QRRHO:.0f} cm-1), 1 atm" if use_g
+            f"weights at {T:g} K from " + (f"FREE ENERGIES dG: rigid rotor + harmonic frequencies (unscaled, at the level of the geometry) with quasi-RRHO entropy (Grimme 2012, {QRRHO:.0f} cm-1), 1 atm" if use_g
              else "ELECTRONIC ENERGIES dE (SCF, incl. D3 and solvation if used). These are not free energies: no zero-point, thermal or entropy terms"
                   + ("; free energies need --opt --freq with 0 imaginary modes in every conformer" if any(u["cm"] for u in uniq) else ""))]
     out += [f"weight = (mirror / sigma) exp(-{'dG' if use_g else 'dE'}/RT). mirror 2: a chiral shape whose mirror image is a second minimum of equal energy, counted"
@@ -206,7 +204,8 @@ def report(m, spec, uniq, bad, missing, merged, minima, picks, pick, window, con
                    + f"{'n/a' if flat else 'extended' if ext[i] else 'folded':<9}{u['ex'][0]['value']:8.4f} {u['ex'][0]['atom']:<5}{u['ex'][1]['value']:8.4f} {u['ex'][1]['atom']:<5}")
     out += ["(energies kcal/mol above the lowest; Rg Å; V a.u.; '+1 / -1': the weight if this conformer's energy alone is wrong by that much)", "",
             f"effective number of conformers 1/sum(w^2): {1 / (w ** 2).sum():.2f} of {len(uniq)} (mirror images not counted separately)"]
-    for k, v in V.items():
+    for i, k in enumerate(("V_min", "V_max")):
+        v = np.array([u["ex"][i]["value"] for u in uniq])
         a, sd = mean(v, w)
         r = [mean(v, x)[0] for x in one]
         out.append(f"{k}: weighted mean {a:+.4f} a.u. ({a * KCAL:+.1f} kcal/mol), weighted SD {sd:.4f}, range over conformers {v.min():+.4f} to {v.max():+.4f}; "
@@ -275,7 +274,7 @@ def ensemble(spec, name, k=5, pick="lowest", window=6.0, temp=298.15, confs=CONF
     if not good:
         sys.exit("no conformer finished with a converged result")
     uniq = merge(good, fr, perms)
-    text = report(m, spec, uniq, [r for r in runs if r["bad"]], missing, len(uniq) < len(good), minima, picks, pick, window, confs, temp, meso, site)
+    text = report(m, spec, uniq, [r for r in runs if r["bad"]], missing, minima, picks, pick, window, confs, temp, meso, site)
     (out / "ensemble.txt").write_text(text, encoding="utf-8")
     print(text)
     if missing:
