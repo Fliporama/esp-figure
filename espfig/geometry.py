@@ -97,6 +97,60 @@ def check_input(sym, charge, spin=0, xyz=False):
         sys.exit(f"--spin {spin} does not fit {n} electrons (N_alpha - N_beta must have the parity of the electron count)")
 
 
+def smiles_mol(spec, spin=0):
+    """SMILES -> RDKit mol with explicit H, after the guards (elements, electron count, unspecified stereo)."""
+    from rdkit import Chem
+    m = Chem.MolFromSmiles(spec)
+    if m is None:
+        sys.exit(f"bad SMILES: {spec}")
+    check_input([a.GetSymbol() for a in Chem.AddHs(m).GetAtoms()], Chem.GetFormalCharge(m), spin)
+    # Undefined stereo would make each conformer a random stereoisomer, so "lowest energy" compares different molecules.
+    loose = [f"{'stereocentre at' if s.type.name.startswith('Atom') else 'double bond'} atom {s.centeredOn}"
+             for s in Chem.FindPotentialStereo(m)
+             if s.specified != Chem.StereoSpecified.Specified]
+    if loose:
+        sys.exit(f"unspecified stereo ({', '.join(loose)}): write @/@@ or /\\ into the SMILES, "
+                 f"e.g. syndiotactic PAM3 {PAM3}")
+    return Chem.AddHs(m)
+
+
+def conformers(m, n=CONFS):
+    """Conformer search: embed n random shapes (added to m), relax each with MMFF94. Returns conformer ids and energies (kcal/mol)."""
+    from rdkit.Chem import AllChem
+    cids = list(AllChem.EmbedMultipleConfs(m, numConfs=n, randomSeed=7))
+    if not cids:
+        sys.exit("RDKit could not embed the molecule")
+    return cids, np.array([e for _, e in AllChem.MMFFOptimizeMoleculeConfs(m, maxIters=2000)])
+
+
+def fit_rmsd(a, b, perms, parity=0):
+    """Best-fit RMSD (Å) of coordinates a onto b for each atom permutation. parity 0: rotations and reflections (no det fix
+    in Kabsch), 1: rotations only, -1: reflections only."""
+    a, b = a - a.mean(0), b - b.mean(0)
+    u, s, vt = np.linalg.svd(np.einsum("pni,nj->pij", a[np.asarray(perms)], b))
+    if parity:
+        s[np.sign(np.linalg.det(u) * np.linalg.det(vt)) != parity, -1] *= -1
+    return np.sqrt(np.maximum(0.0, (a ** 2).sum() + (b ** 2).sum() - 2 * s.sum(1)) / len(a))
+
+
+def distinct_minima(P, energies, perms, top=None):
+    """Indices of the (`top`) lowest distinct shapes, lowest first, and how many conformers landed in each: MMFF lands many
+    embeddings in the same minimum. Distinct = energy (kcal/mol) or best-fit RMSD (Å) apart by > 0.1; mirror images and
+    shapes that differ by a relabelling of equivalent atoms (perms) are the same."""
+    picks, found = [], []
+    for i in np.argsort(energies):
+        same = next((k for k, j in enumerate(picks) if abs(energies[i] - energies[j]) <= 0.1
+                     and fit_rmsd(P[i], P[j], perms).min() <= 0.1), None)
+        if same is not None:
+            found[same] += 1
+        elif len(picks) == top:
+            break
+        else:
+            picks.append(i)
+            found.append(1)
+    return picks, found
+
+
 def geometry(spec, charge, no_hbond=False, top=1, spin=0):
     """SMILES or .xyz -> symbols, coords (Å), charge, description, RDKit mol (None for .xyz).
     top > 1: coords is a list of the `top` lowest distinct MMFF conformers instead (for DFT re-ranking)."""
@@ -111,24 +165,9 @@ def geometry(spec, charge, no_hbond=False, top=1, spin=0):
     if spin:
         sys.exit("--spin needs .xyz input: MMFF94 has no radical atom types, so it can't build an open-shell geometry")
     from rdkit import Chem
-    from rdkit.Chem import AllChem
-    m = Chem.MolFromSmiles(spec)
-    if m is None:
-        sys.exit(f"bad SMILES: {spec}")
-    check_input([a.GetSymbol() for a in Chem.AddHs(m).GetAtoms()], Chem.GetFormalCharge(m), spin)
-    # Undefined stereo would make each conformer a random stereoisomer, so "lowest energy" compares different molecules.
-    loose = [f"{'stereocentre at' if s.type.name.startswith('Atom') else 'double bond'} atom {s.centeredOn}"
-             for s in Chem.FindPotentialStereo(m)
-             if s.specified != Chem.StereoSpecified.Specified]
-    if loose:
-        sys.exit(f"unspecified stereo ({', '.join(loose)}): write @/@@ or /\\ into the SMILES, "
-                 f"e.g. syndiotactic PAM3 {PAM3}")
-    m = Chem.AddHs(m)
+    m = smiles_mol(spec, spin)
     # Conformer search: embed many, keep the lowest MMFF energy, so the figure isn't one random shape.
-    cids = list(AllChem.EmbedMultipleConfs(m, numConfs=CONFS, randomSeed=7))
-    if not cids:
-        sys.exit("RDKit could not embed the molecule")
-    energies = np.array([e for _, e in AllChem.MMFFOptimizeMoleculeConfs(m, maxIters=2000)])
+    cids, energies = conformers(m)
     ok = np.ones(len(cids), bool)
     if no_hbond:
         ok = np.array([hbonds(m, m.GetConformer(c).GetPositions()) == 0 for c in cids])
@@ -141,21 +180,13 @@ def geometry(spec, charge, no_hbond=False, top=1, spin=0):
     xyz = m.GetConformer(cids[best]).GetPositions()
     if top > 1:   # the `top` lowest *distinct* minima (MMFF lands many embeddings in the same one), lowest first
         heavy = [a.GetIdx() for a in m.GetAtoms() if a.GetAtomicNum() > 1]
-        P = [m.GetConformer(c).GetPositions()[heavy] for c in cids]
-        P = [p - p.mean(0) for p in P]
-        # Best-fit RMSD over rotations AND reflections (no det fix in Kabsch) AND heavy-atom graph automorphisms:
-        # mirror-image conformers are the same shape when the molecule is achiral, incl. meso-like syndiotactic PAM3,
-        # whose mirror image maps onto itself only after swapping the two chain ends.
-        hm = Chem.RemoveHs(m)                  # keeps heavy-atom order, so its indices match P
-        perms = [list(p) for p in hm.GetSubstructMatches(hm, uniquify=False, useChirality=False, maxMatches=1000)]
-        fit = lambda a, b: np.sqrt(max(0.0, ((a ** 2).sum() + (b ** 2).sum() - 2 * np.linalg.svd(a.T @ b)[1].sum()) / len(a)))
-        rmsd = lambda a, b: min(fit(a[p], b) for p in perms)
-        picks = []
-        for i in np.argsort(np.where(ok, energies, np.inf))[:ok.sum()]:
-            if all(abs(energies[i] - energies[j]) > 0.1 or rmsd(P[i], P[j]) > 0.1 for j in picks):
-                picks.append(i)
-            if len(picks) == top:
-                break
+        # Heavy-atom graph automorphisms: mirror-image conformers are the same shape when the molecule is achiral, incl.
+        # meso-like syndiotactic PAM3, whose mirror image maps onto itself only after swapping the two chain ends.
+        hm = Chem.RemoveHs(m)                  # keeps heavy-atom order, so its indices match the coordinates
+        perms = hm.GetSubstructMatches(hm, uniquify=False, useChirality=False, maxMatches=1000)
+        keep = np.flatnonzero(ok)
+        picks = [keep[k] for k in distinct_minima([m.GetConformer(cids[c]).GetPositions()[heavy] for c in keep],
+                                                  energies[keep], perms, top)[0]]
         xyz = [m.GetConformer(cids[i]).GetPositions() for i in picks]
         how = (f"of the {len(picks)} lowest distinct MMFF minima (heavy-atom RMSD or energy apart by > 0.1 Å / "
                f"0.1 kcal/mol) among {ok.sum()}/{len(cids)}{' H-bond-free' if no_hbond else ''} conformers")
