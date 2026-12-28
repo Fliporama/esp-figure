@@ -7,11 +7,11 @@ runs/<name>/opt_traj.xyz (multi-frame xyz, written as it goes). Re-running the s
 Pass if formamide killed after 3 steps and resumed gives the uninterrupted final energy within 1e-6 Eh,
 in fewer steps. (Day-session check with geomeTRIC defaults: 7 steps full, 6 resumed, dE 4e-8 Eh.)
 """
-import re, subprocess, sys, tempfile, time
+import inspect, re, subprocess, sys, tempfile, time
 from pathlib import Path
 from _util import ROOT, Checks, esp_figure, skip
 
-if "opt_traj.xyz" not in Path(esp_figure.__file__).read_text(encoding="utf-8"):
+if "opt_traj.xyz" not in inspect.getsource(esp_figure.calc):
     skip("esp_figure.py does not write opt_traj.xyz yet")
 SMI = "NC=O"
 
