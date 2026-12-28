@@ -187,7 +187,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if spin:
         dm = dm[0] + dm[1]   # total (alpha + beta) density: surface and ESP
     xyz = mol.atom_coords() * B2A
-    (out / "mol.xyz").write_text(xyz_text(sym, xyz, name))
+    (out / "mol.xyz").write_text(xyz_text(sym, xyz, name), encoding="utf-8")
 
     # Surface: isosurface of the density. ESP only at its vertices (full-grid ESP is >10x slower).
     cubegen.density(mol, str(out / "dens.cube"), dm, nx=GRID, ny=GRID, nz=GRID, margin=MARGIN)
@@ -262,6 +262,6 @@ ESP range on surface: {V.min():.4f} to {V.max():.4f} a.u.
 {orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
 wall time: {time.time() - t0:.0f} s
 caption: Electrostatic potential mapped onto the {ISO} a.u. electron-density isosurface, computed at the {alevel} level with PySCF {pyscf.__version__} ({geo}).{SOLV_NOTE if solvent else ""}
-""")
-    print(log.read_text())
+""", encoding="utf-8")   # explicit: libraries or the VM may have set an ASCII locale
+    print(log.read_text(encoding="utf-8"))
     return out

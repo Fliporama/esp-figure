@@ -7,7 +7,7 @@ from .constants import CONFS, HB_CUT, PAM3, ELEMENTS, XYZ_ELEMENTS, HEAVY_BASIS
 
 
 def read_xyz(path):
-    lines = Path(path).read_text().splitlines()
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
     rows = [l.split() for l in lines[2:2 + int(lines[0])]]
     return [r[0] for r in rows], np.array([r[1:4] for r in rows], float)
 
