@@ -1,6 +1,7 @@
 """ESP figures in two stages: `calc` does the chemistry once, `render` makes PNGs in seconds.
 
   python esp_figure.py calc "C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O" --name pam3 [--charge 0] [--opt] [--d3] [--solvent water] [--rerank 5] [--orbitals] [--charges mk|chelpg] [--nci] [--fukui] [--force]
+  (after `pip install .` the same command is: esp-figure calc ...)
   (SMILES must specify all stereo; that one is the syndiotactic PAM trimer, esp_figure.PAM3)
   python esp_figure.py render pam3 [--style rwb|rainbow|both] [--limit 0.06] [--view=x,y,z] [--extrema [all]] [--hbonds]
 
@@ -46,7 +47,7 @@ def main():
     c.add_argument("--ir", action="store_true",
                    help="with --freq: IR intensities (finite-difference dipole derivatives, 6N extra SCFs) -> ir_spectrum.csv, ir.png")
     c.add_argument("--igm", action="store_true",
-                   help="IGMH via Multiwfn (env MULTIWFN, default /root/multiwfn/*/Multiwfn_noGUI): delta-g_inter + sign(lambda2) rho cubes; render then draws igm.png")
+                   help="IGMH via Multiwfn (env MULTIWFN, default ~/multiwfn/*/Multiwfn_noGUI): delta-g_inter + sign(lambda2) rho cubes; render then draws igm.png")
     c.add_argument("--igm-frags", metavar="FRAGS",
                    help='with --igm: fragments, 1-based mol.xyz indices, e.g. "1-3;4-6"; default the covalently bonded molecules')
     c.add_argument("--uvvis", action="store_true",

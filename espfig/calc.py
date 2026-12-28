@@ -13,12 +13,12 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
          orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False):
     if uvvis and (solvent or spin):   # ponytail: TD-DFT with PCM and UKS TD-DFT are untested; refused for now
         sys.exit("--uvvis is not supported yet with --solvent or --spin")
-    import glob
+    import glob, shutil
     if igm_frags is not None and not igm:
         sys.exit("--igm-frags needs --igm")
-    if igm and not glob.glob(MULTIWFN):
+    if igm and not any(map(shutil.which, sorted(glob.glob(MULTIWFN))[-1:])):   # which: a file with its executable bit set
         sys.exit(f"--igm needs Multiwfn (noGUI) at {MULTIWFN}; install it by hand (docs/multiwfn-nci-check.md) "
-                 "and/or set the MULTIWFN environment variable to the Multiwfn_noGUI executable")
+                 "and/or set the MULTIWFN environment variable to the Multiwfn_noGUI file (not its folder), made executable with chmod +x")
     if ir and not freq:
         sys.exit("--ir needs --freq (intensities are projected on its normal modes)")
     if charges not in (None, "mk", "chelpg"):
@@ -77,7 +77,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     from pyscf.tools import cubegen
     if not os.environ.get("PYSCF_TMPDIR"):    # scratch on disk: /tmp may be a RAM disk (7.7 GB in this WSL), and the
         pyscf.lib.param.TMPDIR = str(Path.home() / ".cache" / "esp-scratch")   # PAM3 DF Hessian needs > 9 GB of it
-        Path(pyscf.lib.param.TMPDIR).mkdir(parents=True, exist_ok=True)
+    Path(pyscf.lib.param.TMPDIR).mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)

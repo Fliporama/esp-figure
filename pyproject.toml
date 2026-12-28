@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp-figure"
+version = "0.1.0"
+description = "Publication-quality molecule and electrostatic potential figures from free software"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "pyscf",
+    "pyscf-dispersion",
+    "geometric",
+    "rdkit",
+    "pyvista",
+    "vtk",
+    "matplotlib",
+    "pillow",
+    "numpy",
+]
+
+[project.scripts]
+esp-figure = "espfig.cli:main"
+
+[tool.setuptools]
+packages = ["espfig"]
