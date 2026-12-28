@@ -59,10 +59,11 @@ P
 fi
 
 # 4. The machine, and settings that suit it
+threads=$(env -u OMP_NUM_THREADS nproc)   # nproc would otherwise report that variable, not the machine
 cores=$(lscpu -p=Core,Socket 2>/dev/null | grep -v '^#' | sort -u | wc -l)   # physical: hyperthreads don't help DFT
-[ "$cores" -ge 1 ] && [ "$cores" -le "$(nproc)" ] || cores=$(nproc)
+[ "$cores" -ge 1 ] && [ "$cores" -le "$threads" ] || cores=$threads
 ram=$(awk '/MemTotal/ {print int($2 / 1024)}' /proc/meminfo)
-echo "== machine: $cores cores ($(nproc) threads), $((ram / 1024)) GB RAM, $(df -Ph "$HOME" | awk 'NR == 2 {print $4}') free in $HOME"
+echo "== machine: $cores cores ($threads threads), $((ram / 1024)) GB RAM, $(df -Ph "$HOME" | awk 'NR == 2 {print $4}') free in $HOME"
 command -v nvidia-smi >/dev/null && echo "   (NVIDIA GPU present; esp-figure does not use it)"
 cat <<P
 Put these in ~/.bashrc (lower them if others share the machine):
