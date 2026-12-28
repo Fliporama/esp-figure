@@ -35,15 +35,15 @@ def surface_check(surf, cube, molecules, electrons):
 
 def surface_stats(surf):
     """Area-weighted statistics of V (a.u.) over the facets; areas in Å², volume in Å³. If one sign does not occur,
-    its mean and variance and nu are nan, and sigma^2_tot is the other sign's variance (as in Multiwfn)."""
+    its mean is nan and its variance 0, so nu = 0 (as in Multiwfn)."""
     _, a, v = facets(surf)
 
     def mean(x, on):
         return float(a[on] @ x[on] / a[on].sum()) if a[on].sum() > 0 else np.nan
     pos, neg, every = v > 0, v < 0, v == v
     m, mp, mn = mean(v, every), mean(v, pos), mean(v, neg)
-    sp, sn = mean((v - mp) ** 2, pos), mean((v - mn) ** 2, neg)
-    tot = float(np.nansum([sp, sn]))
+    sp, sn = (mean((v - x) ** 2, on) if on.any() else 0.0 for x, on in ((mp, pos), (mn, neg)))
+    tot = sp + sn
     return {"volume": surf.volume if not surf.n_open_edges else np.nan, "area": a.sum(), "area+": a[pos].sum(),
             "area-": a[neg].sum(), "mean": m, "mean+": mp, "mean-": mn, "pi": mean(abs(v - m), every), "var+": sp, "var-": sn,
             "var_tot": tot, "nu": sp * sn / tot ** 2 if tot > 0 else np.nan}

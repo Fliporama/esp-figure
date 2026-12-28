@@ -92,7 +92,7 @@ for name, smi in MOLS.items():
     say(f"{'':8} {'unit':13}" + "".join(f"{f'grid {n}':>11}" for n in GRIDS) + f"{'Mwfn 0.25':>11}{'Mwfn 0.10':>11}{'100 vs 0.10':>13}")
     for k, u, f in [(k, u, f) for k, u, f, _ in KEYS] + [("min", "kcal/mol", K), ("max", "kcal/mol", K)]:
         o, r = {n: ours[n][k] * f for n in GRIDS}, mw[0.1][0][k]
-        rel = f"{o[100] / r - 1:+13.2%}" if k != "mean" else f"{o[100] - r:+13.3f}"
+        rel = f"{o[100] - r:+13.3f}" if k == "mean" else f"{o[100] / r - 1:+13.2%}" if r and r == r and o[100] == o[100] else f"{'n/a':>13}"
         say(f"{k:8} {u:13}" + "".join(f"{o[n]:11.4f}" for n in GRIDS) + f"{mw[0.25][0][k]:11.4f}{r:11.4f}{rel}")
     say("local extrema (min, max): " + ", ".join(f"grid {n} {loc[n]}" for n in GRIDS) + f"; Multiwfn {mw[0.25][0]['n']} / {mw[0.1][0]['n']}")
     say("per atom, grid 100 minus Multiwfn 0.10: area Å^2 (theirs), V_min, V_max, mean V kcal/mol")

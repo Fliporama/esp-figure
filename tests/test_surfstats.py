@@ -1,6 +1,6 @@
 """Surface statistics, surface check and --grid.
 1. Analytic, no QM: on a sphere of radius R with V = c z (uniform between -cR and cR) area, volume, means, Pi, variances and nu
-   have closed forms; with constant V the spread is 0 and nu undefined; three atoms on the z axis cut it into caps of known area.
+   have closed forms; with constant V the spread is 0; with one sign only nu = 0; three atoms on the z axis cut it into caps of known area.
 2. surface_check on model densities: whole, cut by the box, two pieces for one molecule.
 3. Water at a small grid: surface.txt and the method.txt lines, no warning; a cached run with another --grid is refused; render of
    a run without the statistics (an old run) adds them; with a 1.5 bohr margin the warning fires (stderr and method.txt)."""
@@ -28,7 +28,10 @@ assert np.allclose(at[0], [got["area"] * 3 / 8, m / 4, m, m * 5 / 8], rtol=0.05)
 s["esp"] = np.full(s.n_points, 0.01)
 got = surface_stats(s)
 assert abs(got["mean+"] - 0.01) < 1e-9 and got["pi"] < 1e-9 and got["var_tot"] < 1e-15 and got["area-"] == 0, got
-assert np.isnan(got["mean-"]) and np.isnan(got["var-"])
+assert np.isnan(got["mean-"]) and got["var-"] == 0, got
+s["esp"] = 0.1 + c * s.points[:, 2]                       # one sign only: nu = 0
+got = surface_stats(s)
+assert got["nu"] == 0 and abs(got["var_tot"] / (m ** 2 / 3) - 1) < 1e-3, got
 
 
 def blobs(*centres, n=60):
