@@ -1,15 +1,101 @@
-"""Input: SMILES or .xyz -> coordinates, with the guards; bonds and H-bonds from coordinates."""
-import re, sys
+"""Input: SMILES, .xyz, .mol, .sdf or .cdxml -> coordinates, with the guards; bonds and H-bonds from coordinates."""
+import os, re, sys, warnings
 from pathlib import Path
 import numpy as np
 
 from .constants import CONFS, HB_CUT, PAM3, ELEMENTS, XYZ_ELEMENTS, HEAVY_BASIS
 
 
+def read_text(path):
+    if not os.path.isfile(path):
+        sys.exit(f"no such file: {path}")
+    return Path(path).read_text(encoding="utf-8-sig", errors="replace")   # BOM, Latin-1 comment lines: harmless
+
+
 def read_xyz(path):
-    lines = Path(path).read_text().splitlines()
-    rows = [l.split() for l in lines[2:2 + int(lines[0])]]
-    return [r[0] for r in rows], np.array([r[1:4] for r in rows], float)
+    """Symbols and coordinates (Å) of an .xyz file with one frame. Exits with one line if it is malformed: a short or
+    shifted table would otherwise be computed as a different molecule. Element symbols in any case, or atomic numbers."""
+    L = read_text(path).splitlines()
+    try:
+        n = int(L[0])
+    except (IndexError, ValueError):
+        sys.exit(f"{path}: line 1 must be the number of atoms (then a comment line, then one 'symbol x y z' line per atom)")
+    rows = [l.split() for l in L[2:2 + max(n, 0)]]
+    if n < 1 or len(rows) < n or not all(rows) or any(l.strip() for l in L[2 + n:]):
+        sys.exit(f"{path}: line 1 says {n} atoms, the file has {sum(bool(l.strip()) for l in L[2:])} lines after the comment "
+                 "line (wrong count, blank line between atoms, missing comment line, or more than one frame: keep one)")
+    sym, xyz = [], []
+    for k, r in enumerate(rows, 3):
+        try:
+            c = [float(v) for v in r[1:4]]
+            # a number is an element only in 4 columns: Gaussian tables start "centre, atomic number, type, x, y, z"
+            if len(c) < 3 or not np.isfinite(c).all() or (r[0].isdigit() and len(r) != 4):
+                raise ValueError
+        except ValueError:
+            sys.exit(f"{path}: line {k} is not 'symbol x y z': {' '.join(r)[:80]}")
+        if r[0].isdigit():
+            from pyscf.data.elements import ELEMENTS as TABLE
+            r[0] = TABLE[int(r[0])] if 0 < int(r[0]) < len(TABLE) else r[0]
+        sym.append(r[0].capitalize())
+        xyz.append(c)
+    return sym, np.array(xyz)
+
+
+def read_mol(path):
+    """The one molecule of a .mol, .sdf or .cdxml file (RDKit, all H explicit if the file has them), and whether its coordinates
+    are a 3D structure. False = a flat drawing: only its connectivity, charges and wedge/cis-trans stereo mean anything."""
+    from rdkit import Chem
+    text = read_text(path)
+    cdx = Path(path).suffix.lower() == ".cdxml"   # ChemDraw: always a drawing
+    try:
+        if cdx:
+            mols = list(Chem.MolsFromCDXML(text))
+        else:
+            s = Chem.SDMolSupplier()
+            s.SetData(text, removeHs=False)
+            mols = list(s) if text.strip() else []
+    except RuntimeError:   # not XML at all
+        mols = []
+    if len(mols) != 1:
+        sys.exit(f"{path}: RDKit finds {len(mols)} molecules in the file; give exactly one per run")
+    m = mols[0]
+    if m is None or not m.GetNumAtoms():
+        sys.exit(f"{path}: RDKit cannot read it (damaged file, or an impossible valence such as N with 4 bonds and no + charge)")
+    if cdx:
+        return m, False
+    missing = sum(a.GetTotalNumHs() for a in m.GetAtoms())   # H not drawn as atoms
+    flat = np.ptp(m.GetConformer().GetPositions()[:, 2]) < 1e-3
+    # A planar molecule (benzene) is flat too: believe the "3D" in columns 21-22 of line 2, unless H are missing.
+    if flat and (missing or (text.splitlines() + ["", ""])[1][20:22].upper() != "3D"):
+        return m, False
+    if missing:
+        sys.exit(f"{path}: 3D coordinates, but {missing} H atoms are missing; add them in the program that wrote the file")
+    Chem.AssignStereochemistryFrom3D(m)
+    return m, True
+
+
+def read_input(spec, charge=None):
+    """What the user gave, as (SMILES, None, charge) or (None, (symbols, coords Å, RDKit mol or None), charge). A 2D
+    drawing becomes its SMILES. charge: the user's --charge or None; only .xyz files need it, elsewhere it must agree."""
+    from rdkit import Chem
+    ext = Path(spec).suffix.lower()
+    if ext == ".xyz":
+        return None, (*read_xyz(spec), None), charge or 0
+    smi, given = spec, None
+    if ext in (".mol", ".sdf", ".cdxml"):
+        m, is3d = read_mol(spec)
+        if is3d:
+            given = [a.GetSymbol() for a in m.GetAtoms()], m.GetConformer().GetPositions(), m
+        smi = None if is3d else Chem.MolToSmiles(Chem.RemoveHs(m))
+    else:
+        m = Chem.MolFromSmiles(spec)
+        if m is None or not m.GetNumAtoms():
+            sys.exit(f"bad SMILES: {spec!r} (input is a SMILES string or an .xyz, .mol, .sdf or .cdxml file)")
+    q = Chem.GetFormalCharge(m)
+    if charge not in (None, q):
+        sys.exit(f"--charge {charge} contradicts the input, whose atoms carry a total charge of {q}; "
+                 "write the charge into the SMILES or file, e.g. [NH4+]")
+    return smi, given, q
 
 
 def xyz_origin(spec):
@@ -33,7 +119,8 @@ def hbond_pairs(m, xyz):
     3 bonds away (i.e. not its own amide O)."""
     from rdkit import Chem
     topo = Chem.GetDistanceMatrix(m)
-    don = [a.GetIdx() for a in m.GetAtoms() if a.GetSymbol() == "H" and a.GetNeighbors()[0].GetSymbol() in "NO"]
+    don = [a.GetIdx() for a in m.GetAtoms()
+           if a.GetSymbol() == "H" and a.GetDegree() and a.GetNeighbors()[0].GetSymbol() in "NO"]
     acc = [a.GetIdx() for a in m.GetAtoms() if a.GetSymbol() in ("N", "O")]
     return [(h, a) for h in don for a in acc if topo[h, a] > 3 and np.linalg.norm(xyz[h] - xyz[a]) < HB_CUT]
 
@@ -63,31 +150,54 @@ def bond_list(sym, xyz, charge=0):
     return [(b.GetBeginAtomIdx(), b.GetEndAtomIdx(), max(1, int(b.GetBondTypeAsDouble()))) for b in m.GetBonds()]
 
 
+def atomic_number(s):
+    """Z, or 0 for anything that is not an element (*, R, D, Bq, C1). PySCF's own charge() reads C1 as C and fails on *."""
+    from pyscf.data.elements import ELEMENTS as TABLE
+    return TABLE.index(s) if s in TABLE else 0
+
+
+def no_basis(basis, sym, ecp=False):
+    """Elements in sym (sorted by Z) for which PySCF has no such basis (or, with ecp, no such ECP)."""
+    from pyscf import gto
+
+    def ok(s):
+        try:
+            return bool(gto.basis.load(basis.lower(), s) and (not ecp or gto.basis.load_ecp(basis.lower(), s)))
+        except Exception:   # PySCF raises different types for "no such basis file" and "element not in it"
+            return False
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")   # its hint to install basis-set-exchange
+        return [s for s in sorted(set(sym), key=atomic_number) if not ok(s)]
+
+
+def no_radius(sym):
+    """Elements in sym without a van der Waals radius in PySCF's PCM table (most transition metals): it assumes 2.0 Å."""
+    from pyscf.data import radii
+    return [s for s in sorted(set(sym), key=atomic_number) if radii.VDW[atomic_number(s)] == radii.VDW[0]]
+
+
 def heavy_atoms(sym):
     """Elements with Z > 36 (sorted), which get HEAVY_BASIS + ECP. Exits if PySCF has no such basis or ECP for one."""
-    from pyscf import gto
-    from pyscf.data.elements import charge as Z
-    heavy = sorted({s for s in sym if Z(s) > 36}, key=Z)
-    for s in heavy:
-        try:
-            ok = gto.basis.load(HEAVY_BASIS.lower(), s) and gto.basis.load_ecp(HEAVY_BASIS.lower(), s)
-        except Exception:
-            ok = False
-        if not ok:
-            sys.exit(f"unsupported element {s}: PySCF has no {HEAVY_BASIS} basis + ECP for it")
+    heavy = sorted({s for s in sym if atomic_number(s) > 36}, key=atomic_number)
+    miss = no_basis(HEAVY_BASIS, heavy, ecp=True)
+    if miss:
+        sys.exit(f"unsupported element {', '.join(miss)}: PySCF has no {HEAVY_BASIS} basis + ECP for it")
     return heavy
 
 
 def check_input(sym, charge, spin=0, xyz=False):
     """Refuse what the method can't do, before any compute: unsupported elements, open-shell (radical) molecules
-    without an explicit spin, and spins that don't fit the electron count. xyz=True also allows Z > 36 (def2 + ECP)."""
-    from pyscf.data.elements import charge as Z
+    without an explicit spin, and spins that don't fit the electron count. xyz=True (3D coordinates given) also allows
+    Z > 36 (def2 + ECP)."""
+    Z = atomic_number
     bad = sorted(set(sym) - ELEMENTS - ((XYZ_ELEMENTS | set(heavy_atoms(sym))) if xyz else set()))
     if bad:
         sys.exit(f"unsupported element(s) {', '.join(bad)}: MMFF94 + 6-31G(d) cover only {', '.join(sorted(ELEMENTS))}"
                  + (f"; {', '.join(sorted(XYZ_ELEMENTS))} (6-31G(d)) and elements with Z > 36 ({HEAVY_BASIS} + ECP)"
                     " need .xyz input" if not xyz and any(Z(s) > 30 for s in bad) else ""))
     n = sum(Z(s) for s in sym) - charge
+    if n < 1:
+        sys.exit(f"charge {charge} leaves {n} electrons; check the charge")
     if spin == 0 and n % 2:
         sys.exit("odd number of electrons (radical / open-shell): give --spin (N_alpha - N_beta, e.g. 1 for a "
                  "doublet) to use UKS; or check the charge, or add the missing H")
@@ -97,25 +207,8 @@ def check_input(sym, charge, spin=0, xyz=False):
         sys.exit(f"--spin {spin} does not fit {n} electrons (N_alpha - N_beta must have the parity of the electron count)")
 
 
-def geometry(spec, charge, no_hbond=False, top=1, spin=0):
-    """SMILES or .xyz -> symbols, coords (Å), charge, description, RDKit mol (None for .xyz).
-    top > 1: coords is a list of the `top` lowest distinct MMFF conformers instead (for DFT re-ranking)."""
-    if spec.endswith(".xyz"):
-        if no_hbond or top > 1:
-            sys.exit("--no-hbond and --rerank need SMILES input (they pick among conformers)")
-        sym, xyz = read_xyz(spec)
-        check_input(sym, charge, spin, xyz=True)
-        src = xyz_origin(spec)
-        return sym, xyz, charge, f"geometry read from {Path(spec).name}" + (
-            f" (optimised at {src[1]} in run {src[0]})" if src else ""), None
-    if spin:
-        sys.exit("--spin needs .xyz input: MMFF94 has no radical atom types, so it can't build an open-shell geometry")
+def refuse_loose_stereo(m):
     from rdkit import Chem
-    from rdkit.Chem import AllChem
-    m = Chem.MolFromSmiles(spec)
-    if m is None:
-        sys.exit(f"bad SMILES: {spec}")
-    check_input([a.GetSymbol() for a in Chem.AddHs(m).GetAtoms()], Chem.GetFormalCharge(m), spin)
     # Undefined stereo would make each conformer a random stereoisomer, so "lowest energy" compares different molecules.
     loose = [f"{'stereocentre at' if s.type.name.startswith('Atom') else 'double bond'} atom {s.centeredOn}"
              for s in Chem.FindPotentialStereo(m)
@@ -123,6 +216,41 @@ def geometry(spec, charge, no_hbond=False, top=1, spin=0):
     if loose:
         sys.exit(f"unspecified stereo ({', '.join(loose)}): write @/@@ or /\\ into the SMILES, "
                  f"e.g. syndiotactic PAM3 {PAM3}")
+
+
+def geometry(spec, charge=None, no_hbond=False, top=1, spin=0):
+    """SMILES or .xyz/.mol/.sdf/.cdxml file -> symbols, coords (Å), charge, description, RDKit mol (None for .xyz).
+    top > 1: coords is a list of the `top` lowest distinct MMFF conformers instead (for DFT re-ranking)."""
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+    smi, given, charge = read_input(spec, charge)
+    if given:
+        sym, xyz, m = given
+        if no_hbond or top > 1:
+            sys.exit("--no-hbond and --rerank need SMILES input (they pick among conformers)")
+        check_input(sym, charge, spin, xyz=True)
+        d = np.linalg.norm(xyz[:, None] - xyz[None], axis=2) + 9 * np.eye(len(xyz))
+        i, j = np.unravel_index(d.argmin(), d.shape)
+        if d[i, j] < 0.5:   # shortest real bond: H2, 0.74 Å
+            sys.exit(f"{spec}: atoms {i + 1} ({sym[i]}) and {j + 1} ({sym[j]}) are {d[i, j]:.2f} Å apart: "
+                     "duplicate atom, or coordinates not in Å")
+        if m:
+            refuse_loose_stereo(m)
+        src = xyz_origin(spec)
+        return sym, xyz, charge, f"geometry read from {Path(spec).name}" + (
+            f" (optimised at {src[1]} in run {src[0]})" if src else ""), m
+    if spin:
+        sys.exit("--spin needs 3D coordinates (.xyz input): MMFF94 has no radical atom types, so it can't build an open-shell geometry")
+    m = Chem.MolFromSmiles(smi)
+    check_input([a.GetSymbol() for a in Chem.AddHs(m).GetAtoms()], charge, spin)
+    if len(Chem.GetMolFrags(m)) > 1:   # RDKit embeds the parts on top of each other (O.O: 0.00 Å) and MMFF ignores their contacts
+        sys.exit(f"{smi} holds {len(Chem.GetMolFrags(m))} separate molecules or ions, and a SMILES does not say where they sit: "
+                 "drop the counter-ion or solvent, or give the complex as .xyz")
+    if sum(a.GetNumRadicalElectrons() for a in m.GetAtoms()):   # even count, e.g. [CH2]: would silently run as a singlet
+        sys.exit(f"{smi} has radical atoms: give the geometry as .xyz, with --spin (N_alpha - N_beta) if it is open-shell")
+    if not AllChem.MMFFHasAllMoleculeParams(Chem.AddHs(m)):   # RDKit would return the raw embedding, all energies -1
+        sys.exit(f"MMFF94 has no parameters for some atoms of {smi}, so no draft geometry can be built; give an .xyz file")
+    refuse_loose_stereo(m)
     m = Chem.AddHs(m)
     # Conformer search: embed many, keep the lowest MMFF energy, so the figure isn't one random shape.
     cids = list(AllChem.EmbedMultipleConfs(m, numConfs=CONFS, randomSeed=7))
@@ -159,5 +287,9 @@ def geometry(spec, charge, no_hbond=False, top=1, spin=0):
         xyz = [m.GetConformer(cids[i]).GetPositions() for i in picks]
         how = (f"of the {len(picks)} lowest distinct MMFF minima (heavy-atom RMSD or energy apart by > 0.1 Å / "
                f"0.1 kcal/mol) among {ok.sum()}/{len(cids)}{' H-bond-free' if no_hbond else ''} conformers")
-    return (sym, xyz, Chem.GetFormalCharge(m),
-            ("syndiotactic H-capped PAM trimer, " if spec == PAM3 else "") + f"{how}, RDKit ETKDG + MMFF94 (draft)", m)
+    if any(a.GetIsotope() for a in m.GetAtoms()):
+        how += "; isotope labels ignored (natural-abundance masses, also in --freq)"
+    if smi != spec:
+        how = f"2D drawing {Path(spec).name} read as {smi} (its flat coordinates discarded), {how}"
+    return (sym, xyz, charge,
+            ("syndiotactic H-capped PAM trimer, " if smi == PAM3 else "") + f"{how}, RDKit ETKDG + MMFF94 (draft)", m)

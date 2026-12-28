@@ -3,13 +3,13 @@ import os, sys, time
 from pathlib import Path
 import numpy as np
 
-from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
-from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry
+from .constants import (B2A, H2EV, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, UV_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
+from .geometry import read_input, read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, no_basis, no_radius, geometry
 from .surface import read_cube, esp_at
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
 
 
-def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
+def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
          orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False):
     if uvvis and (solvent or spin):   # ponytail: TD-DFT with PCM and UKS TD-DFT are untested; refused for now
         sys.exit("--uvvis is not supported yet with --solvent or --spin")
@@ -25,10 +25,15 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         sys.exit(f"--charges must be mk or chelpg, got {charges}")
     if fukui and spin:   # ponytail: N+-1 of a radical would be singlet or triplet; not decided, so refused
         sys.exit("--fukui needs a closed-shell molecule (--spin 0): N+1 and N-1 are then doublets")
+    if nci_step is not None and not (nci and nci_step > 0):
+        sys.exit("--nci-step needs --nci and a spacing > 0 (bohr)")
+    if not name.strip(" .") or "/" in name or "\\" in name:   # "" would write into runs/ itself, "../x" outside it
+        sys.exit(f"--name must be a plain folder name, got {name!r}; results go to runs/<name>/")
+    smi, given, charge = read_input(spec, charge)   # smi: SMILES (also of a 2D drawing); given: 3D coordinates from a file
     out = Path(root) / name
     log = out / "method.txt"
     level = "B3LYP-D3(BJ)/6-31G(d)" if d3 else LEVEL
-    heavy = heavy_atoms(read_xyz(spec)[0]) if spec.endswith(".xyz") else []   # SMILES with Z > 36: refused in geometry()
+    heavy = heavy_atoms(given[0]) if given else []   # SMILES with Z > 36: refused in geometry()
     if heavy:
         level += f" + {HEAVY_BASIS}/ECP ({', '.join(heavy)})"
     if heavy and uvvis:   # ponytail: 6-31+G(d) next to def2/ECP untested
@@ -46,11 +51,20 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         if solvent not in SOLVENTS:
             sys.exit(f"unknown solvent {solvent}; supported: {', '.join(SOLVENTS)}")
         level += f" + IEF-PCM({solvent}, eps {SOLVENTS[solvent]})"
+
+    def check_start(start):   # same path, edited file: no finished or half-done run may stand in for the new geometry
+        if not given or not start.exists():
+            return
+        old = [l.split() for l in start.read_text(encoding="utf-8").splitlines()[2:2 + len(given[0])]]
+        if [r[0] for r in old] != given[0] or not np.allclose([[float(v) for v in r[1:4]] for r in old], given[1], atol=1e-4):
+            sys.exit(f"{spec} is not the geometry {start} started from (file edited since?). Use another --name, or --force.")
     if log.exists() and not force:
         text = log.read_text(encoding="utf-8")
         first = text.splitlines()[0]
         if first != f"input: {spec}":
             sys.exit(f"{out} holds a different molecule ({first}). Use another --name, or --force.")
+        if f"\ncharge: {charge}\n" not in text:
+            sys.exit(f"{out} was computed with a different charge (not {charge}). Use another --name, or --force.")
         if f"level of theory: {level}," not in text:
             sys.exit(f"{out} was computed at a different level of theory (not {level}). Use another --name, or --force.")
         if ("\nanalysis level: " in text) != ref_level:
@@ -60,6 +74,9 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         # a recompute (for --orbitals/--freq) must not silently swap an optimised geometry for a draft one, or vice versa
         if ("optimised geometry (geomeTRIC)" in text) != opt or ("H-bond-free" in text) != no_hbond:
             sys.exit(f"{out} was computed with different --opt/--no-hbond settings. Use another --name, or --force.")
+        check_start(out / ("opt_traj.xyz" if opt else "mol.xyz"))   # the first frame of the trajectory is the input
+        if smi and smi != spec and f"read as {smi} " not in text:
+            sys.exit(f"{spec} has changed since {out} was computed. Use another --name, or --force.")
         if ((not orbitals or (out / "homo.cube").exists()) and (not freq or "frequencies (cm-1)" in text)
                 and (not ir or ("IR intensities" in text and (out / "ir_spectrum.csv").exists()))
                 and (not uvvis or ("\nUV-Vis: " in text and (out / "uvvis.csv").exists()))
@@ -71,7 +88,6 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
                 and (not fukui or ("\nFukui: " in text and (out / "fukui.txt").exists()))):
             print(f"{out} already computed (use --force to redo)")
             return out
-    out.mkdir(parents=True, exist_ok=True)
     import pyscf, rdkit
     from pyscf import gto, dft
     from pyscf.tools import cubegen
@@ -82,9 +98,15 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     t0 = time.time()
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)
     frags = igm_fragments(igm_frags, sym, xyz[0] if rerank else xyz) if igm else None   # before any SCF: fail fast
-    if ref_level and "Br" in sym:
-        sys.exit(f"--ref-level: PySCF has no {REF_BASIS} basis for Br")
-    src = xyz_origin(spec) if spec.endswith(".xyz") else None   # (run, level) of an optimised mol.xyz input
+    for option, on, basis in (("--ref-level", ref_level, REF_BASIS), ("--uvvis", uvvis, UV_BASIS)):   # 4p elements
+        miss = no_basis(basis, sym) if on else []
+        if miss:
+            sys.exit(f"{option}: PySCF has no {basis} basis for {', '.join(miss)}")
+    guess = ", ".join(no_radius(sym)) if solvent else ""
+    if guess:
+        print(f"WARNING: no van der Waals radius for {guess} in PySCF's solvent model; 2.0 Å assumed", file=sys.stderr)
+    out.mkdir(parents=True, exist_ok=True)   # only now: refused input leaves no empty run folder
+    src = xyz_origin(spec)   # (run, level) of an optimised mol.xyz input
     # Restart: --opt appends every step to opt_traj.xyz; a rerun resumes from the last frame (after a crash: no method.txt;
     # or a finished run recomputed for --orbitals/--freq).
     traj, tag, done = out / "opt_traj.xyz", f"{spec} | {level} | charge {charge} | no-hbond {no_hbond} | rerank {rerank}", 0
@@ -101,6 +123,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         if not done or last[0] != str(len(sym)) or not last[1].startswith(tag + " |") or [r.split()[0] for r in last[2:]] != sym:
             sys.exit(f"{traj} is from a different molecule, charge, conformer choice or level of theory. "
                      "Delete it, or use --force.")
+        check_start(traj)
         traj.write_text("\n".join(L[:done * (len(sym) + 2)]) + "\n", encoding="utf-8")
         xyz = np.array([r.split()[1:4] for r in last[2:]], float)
         geo = f"{geo}; {'continued from step' if log.exists() else 'restarted from step'} {done} of " \
@@ -234,9 +257,16 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             print(f"WARNING: <S^2> {s2:.4f} vs {ideal:.4f}: spin contamination > 10 %", file=sys.stderr)
         disp += (f"\n<S^2>: {s2:.4f} (UKS, N_alpha - N_beta = {spin}; pure spin state {ideal:.4f}"
                  f"{'; WARNING: spin contamination > 10 %' if bad else ''}; ESP from the total density)")
+    homo = mf.mo_energy[mf.mo_occ > 0].max() * H2EV   # same expression for RKS and UKS (alpha and beta rows)
+    if charge < 0 and not solvent and homo > 0:
+        warn = (f"gas-phase anion with its HOMO above zero ({homo:+.2f} eV): the extra electron is not bound at this level and "
+                "only held by the finite basis, so the ESP map depends on the basis set; use --solvent water")
+        print(f"WARNING: {warn}", file=sys.stderr)
+        disp += f"\nWARNING: {warn}"
     if solvent:
         ws = mf_g.with_solvent
         disp += (f"\nsolvent: implicit {solvent}, IEF-PCM eps {ws.eps} (PySCF; default vdW radii x {ws.vdw_scale}, "
+                 + (f"WARNING: no tabulated radius for {guess}, 2.0 Å assumed, " if guess else "") +
                  f"Lebedev order {ws.lebedev_order}), in the SCF"
                  f"{' and the optimisation' if opt else f' and the optimisation of run {src[0]}' if src and 'IEF-PCM' in src[1] else ' only (geometry not optimised in solvent)'}; "
                  "SCF energy is the total energy in solvent; mapped ESP is "
