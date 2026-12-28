@@ -1,5 +1,5 @@
 """`calc`: geometry, DFT, density surface with the ESP, optional analyses; writes runs/<name>/ and method.txt."""
-import os, sys, time
+import os, re, sys, time
 from pathlib import Path
 import numpy as np
 
@@ -7,6 +7,24 @@ from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEV
 from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry
 from .surface import read_cube, esp_at
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
+
+
+def free_memory():
+    """MB of RAM this process can still get: MemAvailable, or a lower cgroup limit (container, batch job), whose overrun
+    would kill the run. 0 if unknown (not Linux)."""
+    try:
+        mb = [int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text()).group(1)) / 1024]
+        for line in Path("/proc/self/cgroup").read_text().splitlines():
+            _, kind, path = line.split(":", 2)
+            if kind in ("", "memory"):   # cgroup v2, v1
+                root, name = (Path("/sys/fs/cgroup"), "memory.max") if not kind else (Path("/sys/fs/cgroup/memory"), "memory.limit_in_bytes")
+                here = root / path.strip("/")
+                for d in (here, *here.parents):   # a limit on any parent group counts too
+                    t = (d / name).read_text().strip() if (d / name).exists() else "max"
+                    mb += [int(t) / 1e6] if t != "max" else []
+        return int(min(mb))
+    except (OSError, AttributeError):
+        return 0
 
 
 def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
@@ -78,6 +96,9 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if not os.environ.get("PYSCF_TMPDIR"):    # scratch on disk: /tmp may be a RAM disk (7.7 GB in this WSL), and the
         pyscf.lib.param.TMPDIR = str(Path.home() / ".cache" / "esp-scratch")   # PAM3 DF Hessian needs > 9 GB of it
         Path(pyscf.lib.param.TMPDIR).mkdir(parents=True, exist_ok=True)
+    if "PYSCF_MAX_MEMORY" not in os.environ and pyscf.__config__.MAX_MEMORY == 4000:   # not set by the user: PySCF's fixed
+        # 4 GB sends the density-fitting tensor of a big molecule to disk even on a machine with plenty of RAM
+        gto.mole.MoleBase.max_memory = max(4000, int(0.7 * free_memory()))
 
     t0 = time.time()
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)
@@ -260,7 +281,7 @@ SCF energy: {mf.e_tot:.8f} Eh (converged: {mf.converged}){disp}
 {rr.read_text(encoding="utf-8") if rerank else ""}surface: electron density isosurface rho = {ISO} a.u. (grid {GRID}^3, margin {MARGIN} bohr), {len(pts)} vertices
 ESP range on surface: {V.min():.4f} to {V.max():.4f} a.u.
 {orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
-wall time: {time.time() - t0:.0f} s
+wall time: {time.time() - t0:.0f} s ({pyscf.lib.num_threads()} threads, PySCF memory limit {mol.max_memory:.0f} MB)
 caption: Electrostatic potential mapped onto the {ISO} a.u. electron-density isosurface, computed at the {alevel} level with PySCF {pyscf.__version__} ({geo}).{SOLV_NOTE if solvent else ""}
 """)
     print(log.read_text())

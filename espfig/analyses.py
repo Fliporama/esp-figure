@@ -99,14 +99,15 @@ def run_nci(mol, dm, out, nci_step=None):
     c = cube.get_coords()
     S, L = np.empty(len(c)), np.empty(len(c))
     pairs = {(0, 0): 4, (0, 1): 5, (0, 2): 6, (1, 1): 7, (1, 2): 8, (2, 2): 9}   # eval_ao order: xx xy xz yy yz zz
-    for i in range(0, len(c), 4000):
-        ao = numint.eval_ao(mol, c[i:i + 4000], deriv=2)
-        d = [a @ dm for a in ao[:4]]
-        rho = np.einsum("pi,pi->p", d[0], ao[0])
-        g = 2 * np.einsum("pi,xpi->xp", d[0], ao[1:4])
+    w, v = np.linalg.eigh(dm)
+    C = (v * np.sqrt(np.maximum(w, 0)))[:, w > 1e-12 * w[-1]]   # dm = C C^T with one column per occupied orbital: fewer
+    for i in range(0, len(c), 4000):                            # columns than AOs, so less work than products with dm
+        p = numint.eval_ao(mol, c[i:i + 4000], deriv=2) @ C     # orbitals and their derivatives
+        rho = np.einsum("pi,pi->p", p[0], p[0])
+        g = 2 * np.einsum("pi,xpi->xp", p[0], p[1:4])
         H = np.empty((len(rho), 3, 3))
         for (a, b), k in pairs.items():
-            H[:, a, b] = H[:, b, a] = 2 * (np.einsum("pi,pi->p", d[0], ao[k]) + np.einsum("pi,pi->p", d[1 + a], ao[1 + b]))
+            H[:, a, b] = H[:, b, a] = 2 * (np.einsum("pi,pi->p", p[0], p[k]) + np.einsum("pi,pi->p", p[1 + a], p[1 + b]))
         # s capped at 100 where rho -> 0 (only s < 0.5 matters)
         S[i:i + 4000] = np.minimum(np.linalg.norm(g, axis=0) / (2 * (3 * np.pi ** 2) ** (1 / 3) * np.maximum(rho, 1e-30) ** (4 / 3)), 100)
         L[i:i + 4000] = np.sign(np.linalg.eigvalsh(H)[:, 1]) * rho
