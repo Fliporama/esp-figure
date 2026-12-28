@@ -1,5 +1,5 @@
 """--ir: water intensities (bend, sym, asym) near the day-session reference, scaled Lorentzian spectrum on 400-4000,
-ir.png rendered; --ir without --freq refused."""
+ir.png rendered; --ir without --freq refused; HCN's two equal bends get equal intensities (finite-difference noise)."""
 import re, tempfile
 import numpy as np
 from _root import ROOT  # noqa: F401  (repo root on sys.path)
@@ -29,4 +29,6 @@ with tempfile.TemporaryDirectory() as root:
     assert "FWHM 10" in log and "0.960" in log and "harmonic" in log
     render("w", style="rwb", root=root)
     assert (out / "ir.png").exists()
-print("ok", f, i)
+    b = ir(calc("C#N", "hcn", root=root, opt=True, freq=True, ir=True))[1]
+    assert len(b) == 4 and abs(b[0] / b[1] - 1) < 0.01, b
+print("ok", f, i, b)

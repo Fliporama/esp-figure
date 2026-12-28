@@ -2,12 +2,15 @@
 delta-g_inter maximum on the H...O contact (attractive sign(lambda2) rho); the same fragments given as "1-3;4-6" give the
 same run (cached), swapped "4-6;1-3" recomputes to the same integral; the cubes have the claimed grid (0.2 bohr, atoms +
 3 bohr); igm.png renders; a single water without fragments and bad fragment strings exit with a message before any
-SCF; fragments bonded to each other get a WARNING in method.txt."""
+SCF; fragments bonded to each other get a WARNING in method.txt. In PCM water, Multiwfn's density (|igm_sl2rho|) is this
+run's solvated density, not the gas-phase one, and delta-g_inter grows a little (stronger H-bond polarisation)."""
 import re, tempfile
 from pathlib import Path
 import numpy as np
+from pyscf import gto, dft
+from pyscf.dft import numint
 from _root import ROOT  # noqa: F401  (repo root on sys.path)
-from esp_figure import calc, render, read_cube, read_xyz
+from esp_figure import SOLVENTS, calc, render, read_cube, read_xyz
 
 DIMER = """6
 water dimer, linear O-H...O, H...O 1.95 A
@@ -52,6 +55,23 @@ with tempfile.TemporaryDirectory() as root:
     assert np.allclose(sp, 0.2, atol=1e-4) and 2.5 <= reach <= 3.0 + 1e-6, (sp, reach)   # IGM line: +3 bohr, Multiwfn rounds
     render("auto", style="rwb", root=root)
     assert (out / "igm.png").exists() and "igm.png: IGMH" in (out / "caption.txt").read_text(encoding="utf-8")
+
+    w = calc(str(d), "pcm", root=root, igm=True, solvent="water")
+    assert 1.01 < integral(w) / I < 1.10, (integral(w), I)   # 0.0887 vs 0.0855 (2026-12-28)
+    c = read_cube(w / "igm_sl2rho.cube")
+    rho = abs(c["rho"])
+    k = np.flatnonzero(rho > 0.01)[::20]
+    mol, err = gto.M(atom=str(d), basis="6-31g*", verbose=0), {}
+    for pcm in (False, True):
+        mf = dft.RKS(mol).density_fit()
+        mf.xc = "b3lyp"
+        if pcm:
+            mf = mf.PCM()
+            mf.with_solvent.method, mf.with_solvent.eps = "IEF-PCM", SOLVENTS["water"]
+        mf.kernel()
+        own = numint.eval_rho(mol, numint.eval_ao(mol, c.points[k] / 0.529177), mf.make_rdm1())
+        err[pcm] = np.abs(own - rho[k]).mean()
+    assert err[True] < 1e-5 < 20 * err[True] < err[False], err
 
     t = (out / "method.txt").stat().st_mtime
     calc(str(d), "auto", root=root, igm=True, igm_frags="1-3;4-6")   # same fragments: cached, not rewritten
