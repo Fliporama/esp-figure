@@ -1,12 +1,13 @@
-"""`calc`: geometry, DFT, density surface with the ESP, optional analyses; writes runs/<name>/ and method.txt."""
-import os, sys, time
+"""`calc`: geometry, DFT, density surface with the ESP, optional analyses; writes runs/<name>/ with method.txt and results.json."""
+import os, re, shutil, sys, time
 from pathlib import Path
 import numpy as np
 
 from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
 from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry
-from .surface import read_cube, esp_at
+from .surface import read_cube, esp_at, esp_local_extrema
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
+from .records import SCHEMA, check_settings, code_version, publish, same_xyz, software, write_json
 
 
 def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
@@ -46,30 +47,34 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         if solvent not in SOLVENTS:
             sys.exit(f"unknown solvent {solvent}; supported: {', '.join(SOLVENTS)}")
         level += f" + IEF-PCM({solvent}, eps {SOLVENTS[solvent]})"
+    settings = dict(level=level, ref_level=bool(ref_level), rerank=rerank, opt=bool(opt), opt_conv=opt_conv if opt else None,
+                    no_hbond=bool(no_hbond), rho=ISO, grid=GRID, margin=MARGIN,
+                    charge=charge if spec.endswith(".xyz") else None)   # a SMILES carries its own charge
     if log.exists() and not force:
         text = log.read_text(encoding="utf-8")
         first = text.splitlines()[0]
         if first != f"input: {spec}":
             sys.exit(f"{out} holds a different molecule ({first}). Use another --name, or --force.")
-        if f"level of theory: {level}," not in text:
-            sys.exit(f"{out} was computed at a different level of theory (not {level}). Use another --name, or --force.")
-        if ("\nanalysis level: " in text) != ref_level:
-            sys.exit(f"{out} was computed with a different --ref-level setting. Use another --name, or --force.")
-        if (f"--rerank {rerank})" not in text) if rerank else ("DFT re-ranking energies" in text):
-            sys.exit(f"{out} was computed with a different --rerank setting. Use another --name, or --force.")
         # a recompute (for --orbitals/--freq) must not silently swap an optimised geometry for a draft one, or vice versa
-        if ("optimised geometry (geomeTRIC)" in text) != opt or ("H-bond-free" in text) != no_hbond:
-            sys.exit(f"{out} was computed with different --opt/--no-hbond settings. Use another --name, or --force.")
-        if ((not orbitals or (out / "homo.cube").exists()) and (not freq or "frequencies (cm-1)" in text)
+        check_settings(out, settings)
+        # the file may have changed under the same name; the geometry a run started from is its mol.xyz, or frame 1 of the --opt
+        if spec.endswith(".xyz") and not same_xyz(out / ("opt_traj.xyz" if opt else "mol.xyz"), *read_xyz(spec)):
+            sys.exit(f"{out} was computed from different coordinates than {spec} has now. Use another --name, or --force.")
+        if (all((out / k).exists() for k in ("mol.xyz", "surf.vtk"))
+                and (not orbitals or ("\nHOMO: " in text and (out / "homo.cube").exists() and (out / "lumo.cube").exists()))
+                and (not freq or "frequencies (cm-1)" in text)
                 and (not ir or ("IR intensities" in text and (out / "ir_spectrum.csv").exists()))
                 and (not uvvis or ("\nUV-Vis: " in text and (out / "uvvis.csv").exists()))
                 and (not igm or ("\nIGM: " in text and (out / "dg_inter.cube").exists() and (out / "igm_sl2rho.cube").exists()
                                  and (igm_frags is None or f"fragments {igm_fragments(igm_frags, *read_xyz(out / 'mol.xyz'))} " in text)
                                  and (igm_frags is not None or "; covalently bonded molecules)" in text)))
                 and (not charges or f"atomic charges: {'MK' if charges == 'mk' else 'CHelpG'} " in text)
-                and (not nci or ("\nNCI: " in text and (out / "rdg.cube").exists() and (out / "sl2rho.cube").exists()))
+                and (not nci or ("\nNCI: " in text and (out / "rdg.cube").exists() and (out / "sl2rho.cube").exists()
+                                 and ("on the density grid" if nci_step is None else f"spacing {nci_step} bohr, atoms") in text))
                 and (not fukui or ("\nFukui: " in text and (out / "fukui.txt").exists()))):
             print(f"{out} already computed (use --force to redo)")
+            if "(converged: False)" in text:
+                print("WARNING: an SCF of this run did not converge; results are not trustworthy", file=sys.stderr)
             return out
     out.mkdir(parents=True, exist_ok=True)
     import pyscf, rdkit
@@ -79,7 +84,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         pyscf.lib.param.TMPDIR = str(Path.home() / ".cache" / "esp-scratch")   # PAM3 DF Hessian needs > 9 GB of it
         Path(pyscf.lib.param.TMPDIR).mkdir(parents=True, exist_ok=True)
 
-    t0 = time.time()
+    t0, version = time.time(), code_version()   # now: the code may be edited during a long run
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)
     frags = igm_fragments(igm_frags, sym, xyz[0] if rerank else xyz) if igm else None   # before any SCF: fail fast
     if ref_level and "Br" in sym:
@@ -95,6 +100,8 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if opt and traj.exists():
         if rerank and not rr.exists():
             sys.exit(f"{traj} exists but {rr.name} is missing. Delete the trajectory, or use --force.")
+        if spec.endswith(".xyz") and not same_xyz(traj, sym, xyz):
+            sys.exit(f"{traj} started from different coordinates than {spec} has now. Delete it, or use --force.")
         L = traj.read_text(encoding="utf-8").splitlines()
         done = len(L) // (len(sym) + 2)                  # complete frames; a frame cut off by a kill is dropped
         last = L[(done - 1) * (len(sym) + 2):done * (len(sym) + 2)]
@@ -125,9 +132,10 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         mf.kernel(dm0)
         return mf
 
+    es = []
     if rerank and not done:
         # DFT re-ranking at the run's own level (D3/solvent included), since MMFF and DFT can order conformers differently.
-        es, bad, mf = [], [], None
+        bad, mf = [], None
         for k, x in enumerate(xyz, 1):
             f = scf(build(x))
             es.append(f.e_tot)
@@ -146,7 +154,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if rerank:
         geo = f"lowest {level} single-point energy {geo}"
     if opt:
-        from pyscf.geomopt.geometric_solver import optimize   # pip install geometric
+        from pyscf.geomopt.geometric_solver import kernel   # pip install geometric
         steps = []
 
         def frame(env):                        # called by geomeTRIC once per step
@@ -158,7 +166,9 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
                 f.write(xyz_text(sym, env["mol"].atom_coords() * B2A, f"{tag} | step {done + len(steps)} E {env['energy']:.10f}"))
         frame.seen = False
         # qchem: GAU gradient criteria AND (energy OR displacement); floppy chains otherwise creep on displacement
-        mol = optimize(mf, callback=frame, **({"qccnv": True} if opt_conv == "qchem" else {}))
+        ok, mol = kernel(mf, callback=frame, **({"qccnv": True} if opt_conv == "qchem" else {}))
+        if not ok:   # PySCF's optimize() would return the last frame without a word
+            sys.exit(f"--opt: not converged after {len(steps)} steps. The same command continues from {traj}.")
         mf = scf(mol)
         geo = f"{level} optimised geometry (geomeTRIC), started from {geo}"
     mol_g, mf_g, scf_g, alevel = mol, mf, scf, level   # geometry level: --freq, --ir and --uvvis stay on it
@@ -187,48 +197,45 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if spin:
         dm = dm[0] + dm[1]   # total (alpha + beta) density: surface and ESP
     xyz = mol.atom_coords() * B2A
+    # From here on `out` is a staging folder, moved into the run folder when everything is done (publish): a run killed or
+    # stopped on the way must not look finished, nor change the files of an earlier finished one.
+    t1, rec, final, out = time.time(), {}, out, out / "partial"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir()
     (out / "mol.xyz").write_text(xyz_text(sym, xyz, name))
 
     # Surface: isosurface of the density. ESP only at its vertices (full-grid ESP is >10x slower).
     cubegen.density(mol, str(out / "dens.cube"), dm, nx=GRID, ny=GRID, nz=GRID, margin=MARGIN)
     surf = read_cube(out / "dens.cube").contour([ISO], scalars="rho").smooth_taubin(n_iter=30).compute_normals()
-    for k in ("rdg", "sl2rho"):   # method.txt is rewritten: no NCI cubes it doesn't describe (render draws nci.png from them)
-        (out / f"{k}.cube").unlink(missing_ok=True)
-    nci_line = run_nci(mol, dm, out, nci_step) if nci else ""
     pts = surf.points / B2A
     V = esp_at(mol, dm, pts)
     surf.point_data["esp"] = V
     surf.save(out / "surf.vtk")
-    orb = nci_line
-    for k in ("dg_inter.cube", "igm_sl2rho.cube", "wfn.molden", "igm.png"):   # none that this method.txt doesn't describe
-        (out / k).unlink(missing_ok=True)
+    t2 = time.time()
+    orb = run_nci(mol, dm, out, rec, nci_step) if nci else ""
     if igm:
-        orb += run_igm(mf, sym, xyz, frags, igm_frags is not None, out)
-    (out / "charges.txt").unlink(missing_ok=True)   # method.txt is rewritten: no charges file it doesn't describe
+        orb += run_igm(mf, sym, xyz, frags, igm_frags is not None, out, rec)
     if charges:
-        orb += run_charges(charges, mol, dm, sym, xyz, charge, alevel, out)
-    (out / "fukui.txt").unlink(missing_ok=True)
+        orb += run_charges(charges, mol, dm, sym, xyz, charge, alevel, out, rec)
     if fukui:
-        orb += run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out)
+        orb += run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out, rec)
     if orbitals:
-        orb += run_orbitals(mol, mf, out)
+        orb += run_orbitals(mol, mf, out, rec)
     if freq:
-        text, freqs, modes = run_freq(mol_g, mf_g, opt, src, level)
+        text, freqs, modes = run_freq(mol_g, mf_g, opt, src, level, rec)
         orb += text
-    for k in ("ir_spectrum.csv", "ir.png"):   # method.txt is rewritten: no spectrum it doesn't describe
-        (out / k).unlink(missing_ok=True)
     if ir:
-        orb += run_ir(mol_g, mf_g, scf_g, freqs, modes, sym, solvent, out)
-    for k in ("uvvis.csv", "uvvis.png"):
-        (out / k).unlink(missing_ok=True)
+        orb += run_ir(mol_g, mf_g, scf_g, freqs, modes, sym, solvent, out, rec)
     if uvvis:
-        orb += run_uvvis(mol, scf_g, sym, charge, d3, out)
-    disp = f" (includes dispersion)\ndispersion energy: {mf.get_dispersion():.8f} Eh (D3(BJ), pyscf-dispersion)" if d3 or ref_level else ""
+        orb += run_uvvis(mol, scf_g, sym, charge, d3, out, rec)
+    edisp = mf.get_dispersion() if d3 or ref_level else None
+    disp = f" (includes dispersion)\ndispersion energy: {edisp:.8f} Eh (D3(BJ), pyscf-dispersion)" if d3 or ref_level else ""
     if heavy:
         disp += (f"\nbasis: {HEAVY_BASIS} + {HEAVY_BASIS} ECP on {', '.join(heavy)}, 6-31G(d) on all other atoms; ESP nuclear "
                  f"term uses the effective charges (" + ", ".join(f"{s} {mol.atom_charges()[sym.index(s)]}" for s in heavy) + ")")
     if spin:
         s2, ideal = mf.spin_square()[0], spin / 2 * (spin / 2 + 1)
+        rec["spin_square"], rec["spin_square_pure_state"] = s2, ideal
         bad = abs(s2 - ideal) > 0.1 * ideal
         if bad:
             print(f"WARNING: <S^2> {s2:.4f} vs {ideal:.4f}: spin contamination > 10 %", file=sys.stderr)
@@ -249,19 +256,44 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
                  f"--charges/--orbitals/--nci/--fukui/--igm use it, --freq/--ir/--uvvis stay at the geometry level\n"
                  f"geometry-level SCF energy: {mf_g.e_tot:.8f} Eh (converged: {mf_g.converged})")
 
+    nhb, rrtext = hbonds(rdm, xyz) if rdm else None, rr.read_text(encoding="utf-8") if rerank else ""
+    write_json(out / "results.json", {
+        "schema": SCHEMA, "code_version": version, "software": software(), "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "units": "in the key names; _au = atomic units (energies: hartree, ESP: hartree/e); 1 bohr = 0.529177 Å; atoms in mol.xyz order",
+        "input": Path(spec).name if spec.endswith(".xyz") else spec,   # never a path: may hold a user name
+        "name": name, "charge": charge, "spin": spin, "elements": sym, "coordinates_angstrom": xyz,
+        "geometry": geo, "geometry_level": level, "analysis_level": alevel,
+        "solvent": {"name": solvent, "eps": SOLVENTS[solvent], "geometry_level_model": "IEF-PCM",
+                    "analysis_model": "SMD" if ref_level else "IEF-PCM"} if solvent else None,
+        "settings": {**settings, "charge": charge},
+        "energies_hartree": {"scf": mf.e_tot, "dispersion": edisp, "geometry_level_scf": mf_g.e_tot if ref_level else None,
+                             "rerank": es or [float(e) for e in re.findall(r"-\d+\.\d{8}", rrtext)] or None},
+        "scf_converged": bool(mf.converged), "geometry_level_scf_converged": bool(mf_g.converged),
+        "optimisation": {"steps_this_run": len(steps), "resumed_from_step": done, "energies_hartree": steps} if opt else None,
+        "dipole_debye": np.linalg.norm(mf.dip_moment(unit="Debye", verbose=0)) if charge == 0 else None,   # ion: depends on the origin
+        "intramolecular_hbonds": nhb,
+        "surface": {"rho_au": ISO, "grid_points_per_axis": GRID, "margin_bohr": MARGIN, "vertices": len(pts),
+                    "esp_min_au": V.min(), "esp_max_au": V.max(),
+                    "local_extrema": [{"kind": e["kind"], "esp_au": e["value"], "nearest_atom": e["atom"], "position_angstrom": e["point"]}
+                                      for e in esp_local_extrema(surf, sym, xyz)]},
+        **rec,   # the optional analyses
+        "timings_s": {"geometry_and_scf": t1 - t0, "surface_and_esp": t2 - t1, "analyses": time.time() - t2, "total": time.time() - t0},
+        "threads": pyscf.lib.num_threads()})
+    log = out / "method.txt"
     log.write_text(f"""input: {spec}
 name: {name}
 charge: {charge}
 atoms: {len(sym)}
 geometry: {geo}{f"{chr(10)}optimisation steps: {len(steps)} (this run; trajectory in opt_traj.xyz)" if opt else ""}{f"{chr(10)}optimisation convergence: {OPT_CONV[opt_conv]}" if opt else ""}
-intramolecular H-bonds in final geometry (H···N/O < {HB_CUT} Å): {hbonds(rdm, xyz) if rdm else "n/a"}
+intramolecular H-bonds in final geometry (H···N/O < {HB_CUT} Å): {"n/a" if nhb is None else nhb}
 level of theory: {level}, density fitting (PySCF default auxiliary basis); ESP integrals exact
 SCF energy: {mf.e_tot:.8f} Eh (converged: {mf.converged}){disp}
-{rr.read_text(encoding="utf-8") if rerank else ""}surface: electron density isosurface rho = {ISO} a.u. (grid {GRID}^3, margin {MARGIN} bohr), {len(pts)} vertices
+{rrtext}surface: electron density isosurface rho = {ISO} a.u. (grid {GRID}^3, margin {MARGIN} bohr), {len(pts)} vertices
 ESP range on surface: {V.min():.4f} to {V.max():.4f} a.u.
 {orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
 wall time: {time.time() - t0:.0f} s
 caption: Electrostatic potential mapped onto the {ISO} a.u. electron-density isosurface, computed at the {alevel} level with PySCF {pyscf.__version__} ({geo}).{SOLV_NOTE if solvent else ""}
 """)
     print(log.read_text())
-    return out
+    publish(out, final)
+    return final

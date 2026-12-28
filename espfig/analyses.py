@@ -1,5 +1,5 @@
 """Optional analyses of calc() (--nci --igm --charges --fukui --orbitals --freq --ir --uvvis). Each run_*
-writes its own files into the run folder and returns its lines for method.txt."""
+writes its own files into the run folder, returns its lines for method.txt, and puts its numbers (for results.json) into rec."""
 import os, re, sys
 from pathlib import Path
 import numpy as np
@@ -88,7 +88,7 @@ def igm_fragments(frags, sym, xyz):
     return [list(map(int, f)) for f in frags]
 
 
-def run_nci(mol, dm, out, nci_step=None):
+def run_nci(mol, dm, out, rec, nci_step=None):
     """--nci: writes rdg.cube and sl2rho.cube; returns the method.txt line."""
     from pyscf.tools import cubegen
     # Johnson et al. 2010 NCI index, on the dens.cube grid, from analytic AO 1st/2nd derivatives
@@ -112,6 +112,8 @@ def run_nci(mol, dm, out, nci_step=None):
         L[i:i + 4000] = np.sign(np.linalg.eigvalsh(H)[:, 1]) * rho
     cube.write(S.reshape(cube.nx, cube.ny, cube.nz), str(out / "rdg.cube"), comment="reduced density gradient s")
     cube.write(L.reshape(cube.nx, cube.ny, cube.nz), str(out / "sl2rho.cube"), comment="sign(lambda2) rho (a.u.)")
+    n = [cube.nx, cube.ny, cube.nz]
+    rec["nci"] = {"grid": n, "spacing_bohr": np.diag(cube.box) / (np.array(n) - 1), "origin_bohr": cube.boxorig}
     nci_line = (f"NCI: rdg.cube (reduced density gradient s = |grad rho| / (2 (3 pi^2)^(1/3) rho^(4/3))) and sl2rho.cube "
                 f"(sign(lambda2) rho, a.u.) on "
                 + (f"the density grid (spacing up to {np.diag(cube.box).max() / (GRID - 1):.2f} bohr; NCIPLOT uses ~0.1, "
@@ -122,7 +124,7 @@ def run_nci(mol, dm, out, nci_step=None):
     return nci_line
 
 
-def run_igm(mf, sym, xyz, frags, given, out):
+def run_igm(mf, sym, xyz, frags, given, out, rec):
     """--igm: writes dg_inter.cube and igm_sl2rho.cube; returns the method.txt line. given: fragments came from --igm-frags."""
     # IGMH (Lu & Chen 2022) by Multiwfn from a molden export: main menu 20 -> 11, prompts as in the sanity docstring
     import glob, resource, subprocess
@@ -154,6 +156,8 @@ def run_igm(mf, sym, xyz, frags, given, out):
     for k in ("dg.cub", "dg_intra.cub"):   # not used; large
         (out / k).unlink(missing_ok=True)
     ver = re.search(r"Version (\S+)", r.stdout)
+    rec["igm"] = {"fragments": frags, "delta_g_inter_integral_au": float(integ.group(1)), "grid_spacing_bohr": IGM_STEP,
+                  "multiwfn_version": ver and ver.group(1)}
     return (f"IGM: IGMH (IGM on a Hirshfeld partition of this run's density; Lu & Chen, J. Comput. Chem. 43, 539 (2022)) by "
             f"Multiwfn {ver.group(1) if ver else '(version not found)'} noGUI from wfn.molden; fragments {frags} "
             f"(1-based, mol.xyz order; {'given' if given else 'covalently bonded molecules'})"
@@ -164,12 +168,13 @@ def run_igm(mf, sym, xyz, frags, given, out):
             f"cited (Lu & Chen, J. Comput. Chem. 33, 580 (2012); Lu, J. Chem. Phys. 161, 082503 (2024))\n")
 
 
-def run_charges(charges, mol, dm, sym, xyz, charge, alevel, out):
+def run_charges(charges, mol, dm, sym, xyz, charge, alevel, out, rec):
     """--charges: writes charges.txt; returns the method.txt lines."""
     # same ESP (nuclei + density of this run) at MK / CHelpG points, fitted by constrained least squares
     cp, note = fit_points(charges, sym, xyz)
     q, rrms = fit_charges(cp, esp_at(mol, dm, cp / B2A), xyz, charge)
     cname = {"mk": "MK", "chelpg": "CHelpG"}[charges]
+    rec["atomic_charges"] = {"scheme": cname, "charges_e": q, "fit_points": len(cp), "relative_rms_error": rrms}
     how = (f"{len(MK_SHELLS)} shells at {'/'.join(map(str, MK_SHELLS))} x radius, {MK_DENSITY} points per Å²"
            if charges == "mk" else f"{CHELPG_STEP} Å cubic grid, outside the radii and within {CHELPG_SHELL} Å of them")
     (out / "charges.txt").write_text(f"# {cname} ESP-fitted charges (e), {alevel}; atom index (0-based, mol.xyz order), "
@@ -179,7 +184,7 @@ def run_charges(charges, mol, dm, sym, xyz, charge, alevel, out):
             f"total charge, no restraints, so not RESP; charges.txt)\nESP fit RRMS: {rrms:.4f}\n")
 
 
-def run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out):
+def run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out, rec):
     """--fukui: writes fukui.txt (not if an SCF failed); returns the method.txt line."""
     # vertical N+1 / N-1 doublets at this geometry, same level; condensed with Mulliken populations
     q0, qi, s2, how, bad = mf.mulliken_pop(verbose=0)[1], {}, {}, {}, []
@@ -190,6 +195,7 @@ def run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out):
             bad.append(f"{k} (charge {charge + dq})")
             continue
         qi[k], s2[k] = f.mulliken_pop(verbose=0)[1], f.spin_square()[0]
+    rec["fukui"] = None
     if bad:   # keep the main results; no fukui.txt, so the run is not cached as done and a rerun retries
         print(f"WARNING: --fukui: the {' and '.join(bad)} UKS SCF did not converge; no Fukui values written", file=sys.stderr)
         return (f"Fukui: not computed: the {' and '.join(bad)} UKS SCF did not converge (tried: start from the neutral "
@@ -200,6 +206,7 @@ def run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out):
                                    "values can be slightly negative (basis artefact), rank sites by the large ones\n" +
                                    "".join(f"{i} {s} {a:.6f} {b:.6f}\n" for i, (s, a, b) in enumerate(zip(sym, fp, fm))),
                                    encoding="utf-8")
+    rec["fukui"] = {"condensation": "Mulliken", "f_plus": fp, "f_minus": fm, "spin_square": s2}
     cont = [k for k in s2 if abs(s2[k] - 0.75) > 0.075]
     if cont:
         print(f"WARNING: Fukui {' and '.join(cont)} <S^2> off by > 10 %: spin contamination", file=sys.stderr)
@@ -211,23 +218,25 @@ def run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out):
             + "; fukui.txt\n")
 
 
-def run_orbitals(mol, mf, out):
+def run_orbitals(mol, mf, out, rec):
     """--orbitals: writes homo.cube and lumo.cube; returns the method.txt lines."""
     from pyscf.tools import cubegen
     # closed-shell RKS: HOMO = nelectron//2 - 1; same grid as the density cube
     h = mol.nelectron // 2 - 1
+    rec["orbitals"] = {"homo_ev": mf.mo_energy[h] * H2EV, "lumo_ev": mf.mo_energy[h + 1] * H2EV}
     for k, i in (("homo", h), ("lumo", h + 1)):
         cubegen.orbital(mol, str(out / f"{k}.cube"), mf.mo_coeff[:, i], nx=GRID, ny=GRID, nz=GRID, margin=MARGIN)
     return f"HOMO: {mf.mo_energy[h] * H2EV:.4f} eV\nLUMO: {mf.mo_energy[h + 1] * H2EV:.4f} eV\n"
 
 
-def run_freq(mol_g, mf_g, opt, src, level):
+def run_freq(mol_g, mf_g, opt, src, level, rec):
     """--freq: returns the method.txt lines, the frequencies (cm-1, ascending) and the normal modes in that order."""
     # analytic Hessian (incl. D3/PCM terms of mf); translations/rotations projected out, imaginary -> negative
     from pyscf.hessian import thermo
     ha = thermo.harmonic_analysis(mol_g, mf_g.Hessian().kernel(), imaginary_freq=False)
     order = np.argsort(ha["freq_wavenumber"])
     f = ha["freq_wavenumber"][order]
+    rec["frequencies"] = {"harmonic_unscaled_cm-1": f, "imaginary_raw_count": (f < 0).sum()}   # imaginary: negative
     # The count stays raw (sanity contract); small ones are split off: soft torsions of a floppy chain give a few
     # tens of cm-1 of numerical noise (grid, loose convergence), not a saddle point.
     small = int(((f < 0) & (f > -FREQ_NOISE)).sum())
@@ -247,7 +256,7 @@ def run_freq(mol_g, mf_g, opt, src, level):
     return text, f, ha["norm_mode"][order]
 
 
-def run_ir(mol_g, mf_g, scf_g, f, modes, sym, solvent, out):
+def run_ir(mol_g, mf_g, scf_g, f, modes, sym, solvent, out, rec):
     """--ir: writes ir_spectrum.csv; returns the method.txt lines. f, modes: from run_freq."""
     # double-harmonic intensities: d(mu)/dx by central differences of the SCF dipole, projected on the modes
     c0, h, ref = mol_g.atom_coords(), IR_STEP, mf_g.make_rdm1()
@@ -265,6 +274,7 @@ def run_ir(mol_g, mf_g, scf_g, f, modes, sym, solvent, out):
             dmu[a, k] = (mu[0] - mu[1]) / (2 * h)
     # ions: the origin term q*dR/dx drops out, since vibrations are orthogonal to translations in mass-weighted coords
     I = IR_KM * (np.einsum("akx,iak->ix", dmu, modes) ** 2).sum(1)   # e^2/amu -> km/mol
+    rec["ir"] = {"intensities_km_per_mol": I}   # order of frequencies
     x = np.arange(400.0, 4001.0)
     y = sum(i * (IR_FWHM / 2) ** 2 / ((x - IR_SCALE * v) ** 2 + (IR_FWHM / 2) ** 2) for v, i in zip(f, I) if v > 0)
     np.savetxt(out / "ir_spectrum.csv", np.c_[x, y], fmt="%.1f,%.6g", comments="",
@@ -279,12 +289,13 @@ def run_ir(mol_g, mf_g, scf_g, f, modes, sym, solvent, out):
                                        for v, i in zip(f, I) if 0 < IR_SCALE * v < 400) + "\n")
 
 
-def run_uvvis(mol, scf_g, sym, charge, d3, out):
+def run_uvvis(mol, scf_g, sym, charge, d3, out, rec):
     """--uvvis: writes uvvis.csv (not if the SCF failed); returns the method.txt lines."""
     # vertical singlet excitations at this geometry; ground state recomputed in the diffuse basis
     from pyscf import gto
     gs = scf_g(gto.M(atom=[(s, tuple(r)) for s, r in zip(sym, mol.atom_coords())], unit="Bohr", charge=charge,
                    basis=UV_BASIS.lower().replace("(d)", "*"), verbose=0))
+    rec["uvvis"] = None
     if not gs.converged:   # keep the main results (as Fukui does); no uvvis.csv, so a rerun retries
         print(f"WARNING: --uvvis: the {UV_BASIS} ground-state SCF did not converge; no UV-Vis written", file=sys.stderr)
         return f"UV-Vis: not computed: the {UV_BASIS} ground-state SCF did not converge\n"
@@ -298,6 +309,8 @@ def run_uvvis(mol, scf_g, sym, charge, d3, out):
     np.savetxt(out / "uvvis.csv", np.c_[e, 1239.84193 / e, eps], fmt="%.3f,%.2f,%.6g", comments="",
                header=f"energy (eV),wavelength (nm),molar absorptivity epsilon (L mol-1 cm-1); highest computed state "
                       f"{ue.max():.4f} eV: above it states are missing")
+    rec["uvvis"] = {"level": f"TD-DFT B3LYP/{UV_BASIS}", "excitation_energies_ev": ue, "oscillator_strengths": uf,
+                    "state_converged": np.asarray(td.converged), "ground_state_hartree": gs.e_tot, "validated": False}
     bad = int((~np.asarray(td.converged)).sum())
     return (f"excitation energies (eV): {', '.join(f'{x:.4f}' for x in ue)}\n"
             f"oscillator strengths: {', '.join(f'{x:.4f}' for x in uf)}\n"

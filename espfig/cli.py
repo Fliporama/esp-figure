@@ -3,8 +3,9 @@
   python esp_figure.py calc "C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O" --name pam3 [--charge 0] [--opt] [--d3] [--solvent water] [--rerank 5] [--orbitals] [--charges mk|chelpg] [--nci] [--fukui] [--force]
   (SMILES must specify all stereo; that one is the syndiotactic PAM trimer, esp_figure.PAM3)
   python esp_figure.py render pam3 [--style rwb|rainbow|both] [--limit 0.06] [--view=x,y,z] [--extrema [all]] [--hbonds]
+  python esp_figure.py compare pam3_fold pam3_ext [--out runs/compare.md]
 
-Results live in runs/<name>/: mol.xyz, dens.cube, surf.vtk (with ESP), method.txt,
+Results live in runs/<name>/: mol.xyz, dens.cube, surf.vtk (with ESP), method.txt, results.json,
 and after render: ball.png, <style>_esp.png, caption.txt (+ homo/lumo .cube/.png with --orbitals).
 """
 import argparse
@@ -12,6 +13,7 @@ import argparse
 from .constants import OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3
 from .calc import calc
 from .figures import panel, render
+from .records import compare
 
 
 def main():
@@ -71,11 +73,16 @@ def main():
     q.add_argument("--labels", type=lambda s: s.split(","), help="panel titles, comma-separated, e.g. folded,extended")
     q.add_argument("--style", choices=["rwb", "rainbow"], default="rainbow")
     q.add_argument("--out", default="runs/panel.png")
+    m = sub.add_parser("compare", help="energies, ESP extrema, dipole, H-bonds of finished runs in one Markdown table (seconds)")
+    m.add_argument("names", nargs="+", help="two or more run names")
+    m.add_argument("--out", default="runs/compare.md")
     a = ap.parse_args()
     if a.cmd == "calc":
         calc(a.input, a.name, a.charge, a.opt, a.force, a.no_hbond, d3=a.d3, solvent=a.solvent, rerank=a.rerank,
              orbitals=a.orbitals, opt_conv=a.opt_conv, freq=a.freq, spin=a.spin, charges=a.charges, nci=a.nci, fukui=a.fukui, nci_step=a.nci_step, ir=a.ir, igm=a.igm, igm_frags=a.igm_frags, uvvis=a.uvvis, ref_level=a.ref_level)
     elif a.cmd == "panel":
         panel(a.names, a.labels, a.style, a.out)
+    elif a.cmd == "compare":
+        compare(a.names, a.out)
     else:
         render(a.name, a.style, a.limit, a.view, extrema=a.extrema, hbond_lines=a.hbonds)

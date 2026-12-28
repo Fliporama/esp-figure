@@ -85,6 +85,8 @@ def panel(names, labels=None, style="rainbow", out="runs/panel.png", root="runs"
     runs = []
     for n in names:
         d = Path(root) / n
+        if not (d / "caption.txt").exists():
+            sys.exit(f"panel: {d} is not rendered; render it first")
         cap, log = (d / "caption.txt").read_text(encoding="utf-8"), method_text(d)
         m = re.search(rf"^{style}_esp\.png: colour scale -(\S+) to", cap, re.M)
         if not m:
@@ -140,6 +142,8 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
     import pyvista as pv
     from matplotlib.colors import LinearSegmentedColormap
     out = Path(root) / name
+    if not (out / "method.txt").exists():
+        sys.exit(f"{out} is not a finished run (no method.txt): run calc first")
     sym, xyz = read_xyz(out / "mol.xyz")
     surf = pv.read(out / "surf.vtk")
 
