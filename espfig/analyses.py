@@ -6,7 +6,7 @@ import numpy as np
 
 from .constants import (B2A, GRID, MARGIN, H2EV, FREQ_NOISE, IR_SCALE, IR_FWHM, IR_STEP, IR_KM, REF_BASIS, MK_RADII, MK_SHELLS,
                         MK_DENSITY, CHELPG_RADII, CHELPG_STEP, CHELPG_SHELL, NCI_S, NCI_RHO, NCI_LIM,
-                        UV_BASIS, UV_STATES, UV_FWHM, EV2CM, MULTIWFN, IGM_EXT, IGM_STEP, PAM3)
+                        UV_BASIS, UV_FWHM, EV2CM, MULTIWFN, IGM_EXT, IGM_STEP, PAM3)
 from .geometry import mol_from_xyz, bond_list, geometry
 from .surface import esp_at
 from .figures import render
@@ -272,14 +272,26 @@ def run_ir(mol_g, mf_g, scf_g, f, modes, sym, solvent, out):
                       f"intensity in km/mol where bands do not overlap)")
     return (f"IR intensities (km/mol): {', '.join(f'{v:.2f}' for v in I)}\n"
             f"IR: harmonic frequencies and double-harmonic intensities (dipole derivatives by central differences, "
-            f"step {h} bohr, {6 * len(sym)} SCFs){'; dipole of the solvated density, no cavity/local-field correction, so not comparable to gas-phase intensities (untested in PCM)' if solvent else ''}; "
+            f"step {h} bohr, {6 * len(sym)} SCFs){'; dipole of the solvated density, the continuum follows the vibration (equilibrium solvation), no cavity/local-field correction, so not directly comparable to gas-phase or measured solution intensities' if solvent else ''}; "
             f"scale factor {IR_SCALE:.3f} (NIST CCCBDB, B3LYP/6-31G*) applied to the plotted spectrum only, frequencies "
             f"above unscaled; Lorentzian FWHM {IR_FWHM:g} cm-1; imaginary modes left out; ir_spectrum.csv covers "
-            f"400-4000 cm-1" + "".join(f"; band at {v:.1f} cm-1 ({i:.1f} km/mol) is below it, not plotted"
-                                       for v, i in zip(f, I) if 0 < IR_SCALE * v < 400) + "\n")
+            f"400-4000 cm-1" + "".join(f"; band at {v:.1f} cm-1 ({i:.1f} km/mol) is {'below' if IR_SCALE * v < 400 else 'above'} it, not plotted"
+                                       for v, i in zip(f, I) if v > 0 and not 400 <= IR_SCALE * v <= 4000) + "\n")
 
 
-def run_uvvis(mol, scf_g, sym, charge, d3, out):
+def uv_window_warning(ue, uf):
+    """Text if the strongest band lies within one FWHM of the highest computed state, else "". Such a "peak" is where
+    the calculation stopped, not an absorption maximum: PAM3 with 10 states gave 6.38 eV, top state 6.42 eV
+    (2026-11-16), and its pi->pi* was never reached."""
+    k = int(np.argmax(uf))
+    if max(ue) - ue[k] > UV_FWHM:
+        return ""
+    return (f"WARNING: the strongest band ({ue[k]:.2f} eV, f {uf[k]:.4f}) is within {UV_FWHM} eV of the highest computed "
+            f"state ({max(ue):.2f} eV): the states cut off above may be stronger, so it is not an absorption maximum; "
+            f"raise --uvvis-states")
+
+
+def run_uvvis(mol, scf_g, sym, charge, d3, ref_level, nstates, out):
     """--uvvis: writes uvvis.csv (not if the SCF failed); returns the method.txt lines."""
     # vertical singlet excitations at this geometry; ground state recomputed in the diffuse basis
     from pyscf import gto
@@ -289,23 +301,34 @@ def run_uvvis(mol, scf_g, sym, charge, d3, out):
         print(f"WARNING: --uvvis: the {UV_BASIS} ground-state SCF did not converge; no UV-Vis written", file=sys.stderr)
         return f"UV-Vis: not computed: the {UV_BASIS} ground-state SCF did not converge\n"
     td = gs.TDDFT()   # full TD-DFT (RPA), not Tamm-Dancoff; density fitting as in the SCF
-    td.nstates = UV_STATES
+    td.nstates = nstates
     td.kernel()
     ue, uf = td.e * H2EV, td.oscillator_strength(gauge="length")
+    warn = []
+    if len(ue) == nstates:   # fewer: a tiny basis, every state is there
+        warn.append(uv_window_warning(ue, uf))
+    bad = int((~np.asarray(td.converged)).sum())
+    if bad:
+        warn.append(f"WARNING: {bad} of {len(ue)} states not converged")
+    if not gs.stability(internal=False, external=True, return_status=True)[3]:   # RKS -> UKS: diradical-like
+        warn.append("WARNING: the closed-shell ground state is unstable towards a spin-polarised one (triplet "
+                    "instability): these excitation energies are not reliable")
+    warn = [w for w in warn if w]
+    for w in warn:
+        print(f"{w[:9]}--uvvis: {w[9:]}", file=sys.stderr)
     sig = UV_FWHM / (2 * np.sqrt(np.log(2))) * EV2CM   # 1/e half-width, cm-1
     e = np.arange(1.0, ue.max() + 1.0, 0.01)   # whole last band; render greys out what lies beyond the highest state
     eps = sum(1.3062974e8 * b / sig * np.exp(-((e - a) * EV2CM / sig) ** 2) for a, b in zip(ue, uf))
     np.savetxt(out / "uvvis.csv", np.c_[e, 1239.84193 / e, eps], fmt="%.3f,%.2f,%.6g", comments="",
                header=f"energy (eV),wavelength (nm),molar absorptivity epsilon (L mol-1 cm-1); highest computed state "
-                      f"{ue.max():.4f} eV: above it states are missing")
-    bad = int((~np.asarray(td.converged)).sum())
+                      f"{ue.max():.4f} eV ({len(ue)} states): above it states are missing")
     return (f"excitation energies (eV): {', '.join(f'{x:.4f}' for x in ue)}\n"
             f"oscillator strengths: {', '.join(f'{x:.4f}' for x in uf)}\n"
-            f"UV-Vis: TD-DFT (full, not Tamm-Dancoff) B3LYP/{UV_BASIS}, density fitting, {UV_STATES} lowest singlet states, "
+            f"UV-Vis: TD-DFT (full, not Tamm-Dancoff) B3LYP/{UV_BASIS}, density fitting, {nstates} lowest singlet states, "
             f"vertical at this geometry (ground state recomputed in {UV_BASIS}, E {gs.e_tot:.8f} Eh"
-            f"{' incl. D3, which does not change the excitations' if d3 else ''}; ESP and geometry stay in 6-31G(d)), "
+            f"{' incl. D3, which does not change the excitations' if d3 else ''}; {'geometry stays' if ref_level else 'ESP and geometry stay'} in 6-31G(d)), "
             f"gas phase, length-gauge oscillator strengths; Gaussian broadening FWHM {UV_FWHM} eV in energy, epsilon = "
-            f"1.3062974e8 f / sigma(cm-1) per band; only {UV_STATES} states, so the spectrum is incomplete above "
+            f"1.3062974e8 f / sigma(cm-1) per band; only {len(ue)} states, so the spectrum is incomplete above "
             f"{ue.max():.2f} eV (below {1239.84193 / ue.max():.0f} nm; greyed out in uvvis.png); uvvis.csv; "
             f"unvalidated (no locked sanity check)"
-            + (f"; WARNING: {bad} of {UV_STATES} states not converged" if bad else "") + "\n")
+            + "".join(f"; {w}" for w in warn) + "\n")

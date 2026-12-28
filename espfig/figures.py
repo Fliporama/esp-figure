@@ -374,12 +374,13 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         _, nm, eps = np.loadtxt(out / "uvvis.csv", delimiter=",", skiprows=1, unpack=True)
-        top = float(re.search(r"highest computed state (\S+) eV", (out / "uvvis.csv").read_text().splitlines()[0]).group(1))
+        top, n = re.search(r"highest computed state (\S+) eV(?: \((\d+) states\))?", (out / "uvvis.csv").read_text().splitlines()[0]).groups()
+        top, n = float(top), n or UV_STATES   # runs before 2026-12-28 always had UV_STATES and don't say so
         fig, ax = plt.subplots(figsize=(8, 5), dpi=200)
         ax.plot(nm, eps, color="#1f2a44", lw=1.2)
         ax.set_xlim(nm.min(), nm[eps > 1e-3 * eps.max()].max() + 50 if eps.max() > 0 else nm.max())
         ax.axvspan(nm.min(), 1239.84193 / top, color="#d9d9d9", lw=0)
-        ax.set_title(f"TD-DFT B3LYP/{UV_BASIS}, {UV_STATES} states, FWHM {UV_FWHM} eV (unvalidated); grey: higher states "
+        ax.set_title(f"TD-DFT B3LYP/{UV_BASIS}, {n} states, FWHM {UV_FWHM} eV (unvalidated); grey: higher states "
                      f"not computed", fontsize=9,
                      color="#555555", loc="left")
         ax.set_ylim(0, eps.max() * 1.08 if eps.max() > 0 else 1)
@@ -389,7 +390,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         ax.grid(axis="x", color="#e5e5e5", lw=0.6)
         fig.savefig(out / "uvvis.png", bbox_inches="tight", facecolor="white")
         plt.close(fig)
-        notes.append(f"uvvis.png: TD-DFT UV-Vis spectrum ({UV_STATES} states, {UV_BASIS}, Gaussian FWHM {UV_FWHM} eV; see the "
+        notes.append(f"uvvis.png: TD-DFT UV-Vis spectrum ({n} states, {UV_BASIS}, Gaussian FWHM {UV_FWHM} eV; see the "
                      f"UV-Vis line above); grey: wavelengths below the highest computed state, where states are missing; unvalidated")
     for e in ex:
         notes.append(f"ESP {'minimum' if e['kind'] == 'min' else 'maximum'} on the surface (V_s,{e['kind']}): "

@@ -3,16 +3,18 @@ import os, sys, time
 from pathlib import Path
 import numpy as np
 
-from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
+from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS, UV_STATES)
 from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry
 from .surface import read_cube, esp_at
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
 
 
 def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
-         orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False):
+         orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False, uvvis_states=UV_STATES):
     if uvvis and (solvent or spin):   # ponytail: TD-DFT with PCM and UKS TD-DFT are untested; refused for now
         sys.exit("--uvvis is not supported yet with --solvent or --spin")
+    if uvvis_states < 1 or (uvvis_states != UV_STATES and not uvvis):
+        sys.exit("--uvvis-states needs --uvvis and a number >= 1")
     import glob
     if igm_frags is not None and not igm:
         sys.exit("--igm-frags needs --igm")
@@ -62,7 +64,8 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             sys.exit(f"{out} was computed with different --opt/--no-hbond settings. Use another --name, or --force.")
         if ((not orbitals or (out / "homo.cube").exists()) and (not freq or "frequencies (cm-1)" in text)
                 and (not ir or ("IR intensities" in text and (out / "ir_spectrum.csv").exists()))
-                and (not uvvis or ("\nUV-Vis: " in text and (out / "uvvis.csv").exists()))
+                and (not uvvis or ("\nUV-Vis: " in text and f", {uvvis_states} lowest singlet states" in text
+                                   and (out / "uvvis.csv").exists()))
                 and (not igm or ("\nIGM: " in text and (out / "dg_inter.cube").exists() and (out / "igm_sl2rho.cube").exists()
                                  and (igm_frags is None or f"fragments {igm_fragments(igm_frags, *read_xyz(out / 'mol.xyz'))} " in text)
                                  and (igm_frags is not None or "; covalently bonded molecules)" in text)))
@@ -82,6 +85,8 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     t0 = time.time()
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)
     frags = igm_fragments(igm_frags, sym, xyz[0] if rerank else xyz) if igm else None   # before any SCF: fail fast
+    if freq and len(sym) == 1:
+        sys.exit("--freq: a single atom has no vibrations")
     if ref_level and "Br" in sym:
         sys.exit(f"--ref-level: PySCF has no {REF_BASIS} basis for Br")
     src = xyz_origin(spec) if spec.endswith(".xyz") else None   # (run, level) of an optimised mol.xyz input
@@ -181,7 +186,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             return mf
         mol = build(mol_g.atom_coords() * B2A)
         mf = scf(mol)
-    if not mf.converged:
+    if not (mf.converged and mf_g.converged):   # mf_g: the geometry level under --ref-level (used by --freq, --ir)
         print("WARNING: SCF did not converge; results are not trustworthy", file=sys.stderr)
     dm = mf.make_rdm1()
     if spin:
@@ -222,7 +227,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     for k in ("uvvis.csv", "uvvis.png"):
         (out / k).unlink(missing_ok=True)
     if uvvis:
-        orb += run_uvvis(mol, scf_g, sym, charge, d3, out)
+        orb += run_uvvis(mol, scf_g, sym, charge, d3, ref_level, uvvis_states, out)
     disp = f" (includes dispersion)\ndispersion energy: {mf.get_dispersion():.8f} Eh (D3(BJ), pyscf-dispersion)" if d3 or ref_level else ""
     if heavy:
         disp += (f"\nbasis: {HEAVY_BASIS} + {HEAVY_BASIS} ECP on {', '.join(heavy)}, 6-31G(d) on all other atoms; ESP nuclear "
