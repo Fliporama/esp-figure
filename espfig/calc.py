@@ -4,13 +4,16 @@ from pathlib import Path
 import numpy as np
 
 from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
-from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry
+from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry, mol_from_xyz
 from .surface import read_cube, esp_at
+from .surfstats import surface_check, write_stats
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
 
 
 def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
-         orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False):
+         orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False, grid=GRID):
+    if grid < 20:
+        sys.exit(f"--grid: at least 20 points per axis, got {grid}")
     if uvvis and (solvent or spin):   # ponytail: TD-DFT with PCM and UKS TD-DFT are untested; refused for now
         sys.exit("--uvvis is not supported yet with --solvent or --spin")
     import glob
@@ -55,6 +58,8 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             sys.exit(f"{out} was computed at a different level of theory (not {level}). Use another --name, or --force.")
         if ("\nanalysis level: " in text) != ref_level:
             sys.exit(f"{out} was computed with a different --ref-level setting. Use another --name, or --force.")
+        if f"(grid {grid}^3," not in text:
+            sys.exit(f"{out} was computed with a different --grid (not {grid}). Use another --name, or --force.")
         if (f"--rerank {rerank})" not in text) if rerank else ("DFT re-ranking energies" in text):
             sys.exit(f"{out} was computed with a different --rerank setting. Use another --name, or --force.")
         # a recompute (for --orbitals/--freq) must not silently swap an optimised geometry for a draft one, or vice versa
@@ -190,15 +195,21 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     (out / "mol.xyz").write_text(xyz_text(sym, xyz, name))
 
     # Surface: isosurface of the density. ESP only at its vertices (full-grid ESP is >10x slower).
-    cubegen.density(mol, str(out / "dens.cube"), dm, nx=GRID, ny=GRID, nz=GRID, margin=MARGIN)
-    surf = read_cube(out / "dens.cube").contour([ISO], scalars="rho").smooth_taubin(n_iter=30).compute_normals()
+    cubegen.density(mol, str(out / "dens.cube"), dm, nx=grid, ny=grid, nz=grid, margin=MARGIN)
+    cube = read_cube(out / "dens.cube")
+    surf = cube.contour([ISO], scalars="rho").smooth_taubin(n_iter=30).compute_normals()
+    from rdkit import Chem
+    check, bad = surface_check(surf, cube, len(Chem.GetMolFrags(mol_from_xyz(sym, xyz))), mol.nelectron)
+    if bad:   # now, before the slow ESP and analyses
+        print(f"WARNING: {'; '.join(bad)}; the picture and the ESP range are not trustworthy", file=sys.stderr)
     for k in ("rdg", "sl2rho"):   # method.txt is rewritten: no NCI cubes it doesn't describe (render draws nci.png from them)
         (out / f"{k}.cube").unlink(missing_ok=True)
-    nci_line = run_nci(mol, dm, out, nci_step) if nci else ""
+    nci_line = run_nci(mol, dm, out, nci_step, grid) if nci else ""
     pts = surf.points / B2A
     V = esp_at(mol, dm, pts)
     surf.point_data["esp"] = V
     surf.save(out / "surf.vtk")
+    check += write_stats(out, surf, sym, xyz)
     orb = nci_line
     for k in ("dg_inter.cube", "igm_sl2rho.cube", "wfn.molden", "igm.png"):   # none that this method.txt doesn't describe
         (out / k).unlink(missing_ok=True)
@@ -211,7 +222,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if fukui:
         orb += run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out)
     if orbitals:
-        orb += run_orbitals(mol, mf, out)
+        orb += run_orbitals(mol, mf, out, grid)
     if freq:
         text, freqs, modes = run_freq(mol_g, mf_g, opt, src, level)
         orb += text
@@ -257,9 +268,9 @@ geometry: {geo}{f"{chr(10)}optimisation steps: {len(steps)} (this run; trajector
 intramolecular H-bonds in final geometry (H···N/O < {HB_CUT} Å): {hbonds(rdm, xyz) if rdm else "n/a"}
 level of theory: {level}, density fitting (PySCF default auxiliary basis); ESP integrals exact
 SCF energy: {mf.e_tot:.8f} Eh (converged: {mf.converged}){disp}
-{rr.read_text(encoding="utf-8") if rerank else ""}surface: electron density isosurface rho = {ISO} a.u. (grid {GRID}^3, margin {MARGIN} bohr), {len(pts)} vertices
+{rr.read_text(encoding="utf-8") if rerank else ""}surface: electron density isosurface rho = {ISO} a.u. (grid {grid}^3, margin {MARGIN} bohr), {len(pts)} vertices
 ESP range on surface: {V.min():.4f} to {V.max():.4f} a.u.
-{orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
+{check}{orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
 wall time: {time.time() - t0:.0f} s
 caption: Electrostatic potential mapped onto the {ISO} a.u. electron-density isosurface, computed at the {alevel} level with PySCF {pyscf.__version__} ({geo}).{SOLV_NOTE if solvent else ""}
 """)

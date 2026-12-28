@@ -88,13 +88,13 @@ def igm_fragments(frags, sym, xyz):
     return [list(map(int, f)) for f in frags]
 
 
-def run_nci(mol, dm, out, nci_step=None):
+def run_nci(mol, dm, out, nci_step=None, grid=GRID):
     """--nci: writes rdg.cube and sl2rho.cube; returns the method.txt line."""
     from pyscf.tools import cubegen
     # Johnson et al. 2010 NCI index, on the dens.cube grid, from analytic AO 1st/2nd derivatives
     from pyscf.dft import numint
     # default: the dens.cube grid (sanity contract); --nci-step: own grid, atoms' box + 3 bohr, like NCIPLOT
-    cube = (cubegen.Cube(mol, GRID, GRID, GRID, margin=MARGIN) if nci_step is None
+    cube = (cubegen.Cube(mol, grid, grid, grid, margin=MARGIN) if nci_step is None
             else cubegen.Cube(mol, resolution=nci_step, margin=3.0))
     c = cube.get_coords()
     S, L = np.empty(len(c)), np.empty(len(c))
@@ -114,7 +114,7 @@ def run_nci(mol, dm, out, nci_step=None):
     cube.write(L.reshape(cube.nx, cube.ny, cube.nz), str(out / "sl2rho.cube"), comment="sign(lambda2) rho (a.u.)")
     nci_line = (f"NCI: rdg.cube (reduced density gradient s = |grad rho| / (2 (3 pi^2)^(1/3) rho^(4/3))) and sl2rho.cube "
                 f"(sign(lambda2) rho, a.u.) on "
-                + (f"the density grid (spacing up to {np.diag(cube.box).max() / (GRID - 1):.2f} bohr; NCIPLOT uses ~0.1, "
+                + (f"the density grid (spacing up to {np.diag(cube.box).max() / (grid - 1):.2f} bohr; NCIPLOT uses ~0.1, "
                    f"so weak lobes may look blocky)" if nci_step is None else
                    f"its own grid ({cube.nx}x{cube.ny}x{cube.nz}, spacing {nci_step} bohr, atoms' box + 3.0 bohr)")
                 + f", analytic AO derivatives; nci.png: s = {NCI_S} where "
@@ -211,13 +211,13 @@ def run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out):
             + "; fukui.txt\n")
 
 
-def run_orbitals(mol, mf, out):
+def run_orbitals(mol, mf, out, grid=GRID):
     """--orbitals: writes homo.cube and lumo.cube; returns the method.txt lines."""
     from pyscf.tools import cubegen
     # closed-shell RKS: HOMO = nelectron//2 - 1; same grid as the density cube
     h = mol.nelectron // 2 - 1
     for k, i in (("homo", h), ("lumo", h + 1)):
-        cubegen.orbital(mol, str(out / f"{k}.cube"), mf.mo_coeff[:, i], nx=GRID, ny=GRID, nz=GRID, margin=MARGIN)
+        cubegen.orbital(mol, str(out / f"{k}.cube"), mf.mo_coeff[:, i], nx=grid, ny=grid, nz=grid, margin=MARGIN)
     return f"HOMO: {mf.mo_energy[h] * H2EV:.4f} eV\nLUMO: {mf.mo_energy[h + 1] * H2EV:.4f} eV\n"
 
 

@@ -4,7 +4,7 @@ import os
 B2A = 0.529177   # bohr -> Å
 ISO = 0.001      # density isovalue for the surface, a.u.
 GRID = 100       # density grid points per axis
-# ponytail: fixed point count, so spacing grows with molecule size; raise GRID if big molecules look faceted
+# ponytail: fixed point count, so spacing grows with molecule size; raise it (calc --grid) if big molecules look faceted
 MARGIN = 6.0     # bohr of empty space around the molecule; less -> holes near the O atoms
 LIMITS = {"rainbow": 0.06, "rwb": 0.03}
 EXT_R = 0.5      # Å; render --extrema all: a local ESP extremum beats every surface vertex within this radius

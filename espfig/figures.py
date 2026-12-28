@@ -7,6 +7,7 @@ from .constants import (LIMITS, EXT_R, EXT_COLORS, SOLV_NOTE, IR_SCALE, IR_FWHM,
                         NCI_RHO, NCI_LIM, UV_BASIS, UV_STATES, UV_FWHM, IGM_ISO, PAM3, COLORS)
 from .geometry import read_xyz, hbond_pairs, mol_from_xyz, bond_list
 from .surface import read_cube, esp_extrema, esp_local_extrema
+from .surfstats import write_stats
 
 
 def stick_offsets(xyz, bonds, i, j, order, view):
@@ -391,6 +392,8 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         plt.close(fig)
         notes.append(f"uvvis.png: TD-DFT UV-Vis spectrum ({UV_STATES} states, {UV_BASIS}, Gaussian FWHM {UV_FWHM} eV; see the "
                      f"UV-Vis line above); grey: wavelengths below the highest computed state, where states are missing; unvalidated")
+    if "surface statistics: " not in method_text(out):   # a run made before calc wrote them: from surf.vtk, no DFT
+        notes.append(write_stats(out, surf, sym, xyz).strip())
     for e in ex:
         notes.append(f"ESP {'minimum' if e['kind'] == 'min' else 'maximum'} on the surface (V_s,{e['kind']}): "
                      f"{e['value']:+.4f} a.u., nearest atom {e['atom']}; "
