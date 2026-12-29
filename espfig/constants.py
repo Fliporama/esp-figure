@@ -3,6 +3,7 @@ import os
 
 B2A = 0.529177   # bohr -> Å
 KCAL = 627.5095  # Hartree -> kcal/mol
+UV_NOTE = "checked only on valence states of 3 small molecules, up to 0.5 eV off; not on Rydberg or charge-transfer states"   # tests/sanity/uvvis.py
 ISO = 0.001      # density isovalue for the surface, a.u.
 GRID = 100       # density grid points per axis
 # ponytail: fixed point count, so spacing grows with molecule size; raise it (calc --grid) if big molecules look faceted

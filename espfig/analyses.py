@@ -6,7 +6,7 @@ import numpy as np
 
 from .constants import (B2A, GRID, MARGIN, H2EV, FREQ_NOISE, IR_SCALE, IR_FWHM, IR_STEP, IR_KM, REF_BASIS, MK_RADII, MK_SHELLS,
                         MK_DENSITY, CHELPG_RADII, CHELPG_STEP, CHELPG_SHELL, NCI_S, NCI_RHO, NCI_LIM,
-                        UV_BASIS, UV_FWHM, EV2CM, MULTIWFN, IGM_EXT, IGM_STEP)
+                        UV_BASIS, UV_FWHM, UV_NOTE, EV2CM, MULTIWFN, IGM_EXT, IGM_STEP)
 from .geometry import mol_from_xyz, bond_list
 from .surface import esp_at
 
@@ -333,7 +333,7 @@ def run_uvvis(mol, scf_g, sym, charge, d3, ref_level, nstates, out, rec):
                header=f"energy (eV),wavelength (nm),molar absorptivity epsilon (L mol-1 cm-1); highest computed state "
                       f"{ue.max():.4f} eV ({len(ue)} states): above it states are missing")
     rec["uvvis"] = {"level": f"TD-DFT B3LYP/{UV_BASIS}", "excitation_energies_ev": ue, "oscillator_strengths": uf,
-                    "state_converged": np.asarray(td.converged), "ground_state_hartree": gs.e_tot, "validated": False, "warnings": warn}
+                    "state_converged": np.asarray(td.converged), "ground_state_hartree": gs.e_tot, "warnings": warn}
     return (f"excitation energies (eV): {', '.join(f'{x:.4f}' for x in ue)}\n"
             f"oscillator strengths: {', '.join(f'{x:.4f}' for x in uf)}\n"
             f"UV-Vis: TD-DFT (full, not Tamm-Dancoff) B3LYP/{UV_BASIS}, density fitting, {nstates} lowest singlet states, "
@@ -342,5 +342,5 @@ def run_uvvis(mol, scf_g, sym, charge, d3, ref_level, nstates, out, rec):
             f"gas phase, length-gauge oscillator strengths; Gaussian broadening FWHM {UV_FWHM} eV in energy, epsilon = "
             f"1.3062974e8 f / sigma(cm-1) per band; only {len(ue)} states, so the spectrum is incomplete above "
             f"{ue.max():.2f} eV (below {1239.84193 / ue.max():.0f} nm; greyed out in uvvis.png); uvvis.csv; "
-            f"unvalidated (no locked sanity check)"
+            f"{UV_NOTE}"
             + "".join(f"; {w}" for w in warn) + "\n")

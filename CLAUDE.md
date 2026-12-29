@@ -30,7 +30,8 @@ Figure style: the default 1600×1000 PNG; no journal requirements.
 - Level: B3LYP/6-31G(d) default; `--d3`, `--solvent water` (IEF-PCM), `--ref-level` (PBE0-D3(BJ)/6-311+G(d,p),
   SMD with solvent, for surface/ESP/analyses only).
 - Analyses: `--freq` (+ `--ir`), `--orbitals`, `--charges mk|chelpg`, `--nci` (own code, `--nci-step`),
-  `--igm` (IGMH via Multiwfn, env `MULTIWFN`), `--fukui`, `--spin` (UKS), `--uvvis` (**unvalidated**).
+  `--igm` (IGMH via Multiwfn, env `MULTIWFN`), `--fukui`, `--spin` (UKS), `--uvvis` (checked on valence states of
+  3 small molecules only: Gaussian 03 within 0.01 eV at the same level; the shipped level within 0.5 eV of QUEST, ethylene −0.46).
 - Render: `--limit rainbow,rwb`, `--view x,y,z|auto`, `--extrema` (global) / `--extrema all` (every local
   extremum, Multiwfn-style; extrema.txt; only expected-sign ones drawn), `--hbonds`; `panel` for side-by-side maps.
   No specular on the ESP surface (a glint read as V ≈ 0). Solvent runs add a caption sentence on the convention

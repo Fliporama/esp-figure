@@ -1,4 +1,4 @@
-"""--uvvis (unvalidated: no locked sanity check yet). Formaldehyde, B3LYP/6-31+G(d) TD-DFT at the 6-31G(d) geometry:
+"""--uvvis (accuracy: tests/sanity/uvvis.py). Formaldehyde, B3LYP/6-31+G(d) TD-DFT at the 6-31G(d) geometry:
 S1 is the n->pi* state near 4 eV and dark by symmetry (f < 1e-3); the energies match a direct PySCF TDDFT in
 6-31+G(d) (so the basis switch really happens); the spectrum peak height of an isolated band is
 1.3062974e8 * f / sigma (sigma = 1/e half-width in cm-1, from FWHM 0.3 eV); uvvis.png renders; --uvvis with
@@ -50,7 +50,7 @@ with tempfile.TemporaryDirectory() as root:
     E = [float(x) for x in re.search(r"excitation energies \(eV\): (.+)", log).group(1).split(",")]
     f = [float(x) for x in re.search(r"oscillator strengths: (.+)", log).group(1).split(",")]
     assert len(E) == len(f) == 10 and 3.6 < E[0] < 4.3 and f[0] < 1e-3, (E, f)
-    assert "6-31+G(d)" in log and "FWHM 0.3 eV" in log and "unvalidated" in log
+    assert "6-31+G(d)" in log and "FWHM 0.3 eV" in log and "checked only on valence states" in log
 
     sym, xyz = read_xyz(out / "mol.xyz")
     mf = dft.RKS(gto.M(atom=list(zip(sym, map(tuple, xyz))), basis="6-31+g*", verbose=0)).density_fit()

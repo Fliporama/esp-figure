@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from .constants import (KCAL, LIMITS, EXT_R, EXT_COLORS, SOLV_NOTE, IR_SCALE, IR_FWHM, ORB_ISO, ORB_COLORS, ORB_OPACITY, HB_CUT, NCI_S,
-                        NCI_RHO, NCI_LIM, UV_BASIS, UV_STATES, UV_FWHM, IGM_ISO, COLORS)
+                        NCI_RHO, NCI_LIM, UV_BASIS, UV_STATES, UV_FWHM, UV_NOTE, IGM_ISO, COLORS)
 from .geometry import read_xyz, hbond_pairs, mol_from_xyz, bond_list
 from .export import write_html, write_movie
 from .surface import read_cube, esp_extrema, esp_local_extrema
@@ -572,7 +572,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         ax.plot(nm, eps, color="#1f2a44", lw=1.2)
         ax.set_xlim(nm.min(), nm[eps > 1e-3 * eps.max()].max() + 50 if eps.max() > 0 else nm.max())
         ax.axvspan(nm.min(), 1239.84193 / top, color="#d9d9d9", lw=0)
-        ax.set_title(f"TD-DFT B3LYP/{UV_BASIS}, {n} states, FWHM {UV_FWHM} eV (unvalidated); grey: higher states "
+        ax.set_title(f"TD-DFT B3LYP/{UV_BASIS}, {n} states, FWHM {UV_FWHM} eV; grey: higher states "
                      f"not computed", fontsize=9,
                      color="#555555", loc="left")
         ax.set_ylim(0, eps.max() * 1.08 if eps.max() > 0 else 1)
@@ -583,7 +583,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         fig.savefig(out / "uvvis.png", bbox_inches="tight", facecolor="white")
         plt.close(fig)
         notes.append(f"uvvis.png: TD-DFT UV-Vis spectrum ({n} states, {UV_BASIS}, Gaussian FWHM {UV_FWHM} eV; see the "
-                     f"UV-Vis line above); grey: wavelengths below the highest computed state, where states are missing; unvalidated")
+                     f"UV-Vis line above); grey: wavelengths below the highest computed state, where states are missing; {UV_NOTE}")
     if "surface statistics: " not in method_text(out):   # a run made before calc wrote them: from surf.vtk, no DFT
         notes.append(write_stats(out, surf, sym, xyz).strip())
     for e in ex:

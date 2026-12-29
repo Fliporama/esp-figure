@@ -5,9 +5,8 @@ What is still open, by size. Finished work and the dated development log are in 
 
 ## Known gaps
 
-- **UV-Vis is unvalidated.** `calc --uvvis` runs (gas, closed shell) but has no sanity check. Needs one against
-  literature or reference TD-DFT values (e.g. formaldehyde n→π*, ethylene π→π*) before use. For PAM3 the amide
-  π→π* (~190 nm) needs ~30 states; 10 states cut the spectrum off and produce a false peak.
+- **UV-Vis is checked on valence states of three small molecules only** (`tests/sanity/uvvis.py`). Rydberg and charge-transfer states,
+  and amide π→π*, are not covered. PAM3's amide π→π* (~190 nm) needs ~30 states (`--uvvis-states`); 10 give a false peak.
 - **Interactive view picker** (`render NAME --pick`): a live PyVista window with the same surface, colours and
   lighting as the PNG; a key prints the `--view` vector to paste into `render`. Needs a check by eye that the
   printed view reproduces the picture.
@@ -64,7 +63,7 @@ colour maps as defaults (the goal is the GaussView look; an option at most), AI-
 - **Validation report**: what the tool does; the Gaussian 16 + Multiwfn comparison (acrylic acid: extrema
   within 0.4 % on the reference geometry, 1–3 % starting from SMILES, 6 + 2 local extrema within 0.07 Å;
   acrylamide within 0.5 %); the error of each cheaper level (gas −22 %, PCM −8 %); known limits.
-- **Software paper** (JOSS or J. Cheminformatics), after M6, M5 and UV-Vis validated or removed. Statement of
+- **Software paper** (JOSS or J. Cheminformatics), after M6, M5 and a wider UV-Vis check. Statement of
   need from `docs/related-work.md`: a free, validated, one-command GaussView/Multiwfn replacement for
   publication ESP figures. Vertex-only ESP is not new (Bulat et al. 2010, Lu & Chen 2012), so argue usefulness and
   validation, not novelty.
