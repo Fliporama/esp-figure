@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp-figure"
+version = "0.1.0"
+description = "Publication-quality molecule and electrostatic potential figures from free software"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [   # minimum = the oldest set tried with Python 3.10, except pyscf
+    "pyscf>=2.15",             # quasi-RRHO entropy for ensemble --freq
+    "pyscf-dispersion>=1.3",   # --d3, --ref-level
+    "geometric>=1.1",          # --opt
+    "rdkit>=2024.9.1",
+    "pyvista>=0.47",
+    "vtk>=9.4.2",
+    "matplotlib>=3.9",
+    "pillow>=10",
+    "numpy>=2.0",
+    "scipy>=1.13",
+]
+
+[project.scripts]
+esp-figure = "espfig.cli:main"
+
+[tool.setuptools]
+packages = ["espfig"]

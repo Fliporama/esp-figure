@@ -19,7 +19,8 @@ ok("H/C/N/O/S/Cl unchanged", all(C.get(e, "").lower() == v for e, v in old.items
 
 import pyvista as pv
 from PIL import Image
-esp_figure.COLORS = {e: "#00ff00" for e in new}
+esp_figure.COLORS.clear()   # changed in place: render() lives in espfig/figures.py and shares this dict
+esp_figure.COLORS.update({e: "#00ff00" for e in new})
 with tempfile.TemporaryDirectory() as root:
     out = Path(root) / "els"
     out.mkdir()

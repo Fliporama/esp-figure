@@ -1,0 +1,27 @@
+# Quick check on every push: install, one water calculation with pictures, and the tests that need seconds to a minute.
+# The full test suite takes hours; run it by hand (python tests/run_all.py).
+name: tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]   # oldest supported, and the one used for development
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxrender1   # offscreen rendering
+      - run: pip install --prefer-binary .
+      - name: Water with the installed command, outside the repository
+        run: esp-figure calc O --name water && esp-figure render water
+        working-directory: ${{ runner.temp }}
+      - run: python tests/run_all.py --timeout 900 water colormaps guards render_extras queue
