@@ -17,30 +17,31 @@ Red = negative, blue = positive.*
 
 Everything is free and comes from `pip`; nothing else has to be downloaded by hand,
 except Multiwfn for the optional `--igm` (see below).
-Needs Python 3.10+ on Linux or macOS. **On Windows, use WSL** (PySCF does not run
-natively on Windows): `wsl --install -d Ubuntu` in an admin PowerShell, reboot, then
+Needs Python 3.10 or newer on Linux (macOS should work but is not tested). **On Windows, use WSL** (PySCF does
+not run natively on Windows): `wsl --install -d Ubuntu` in an admin PowerShell, reboot, then
 do the rest inside Ubuntu.
 
 ```bash
+sudo apt update && sudo apt install -y git python3-venv libegl1 libgl1 libxrender1    # Ubuntu/WSL; graphics libraries for the pictures
 git clone https://github.com/Fliporama/esp-figure.git && cd esp-figure
-sudo apt install -y python3-venv libegl1 libgl1 libxrender1   # Ubuntu/WSL only
 python3 -m venv ~/esp-venv && source ~/esp-venv/bin/activate
-pip install --prefer-binary pyscf rdkit pyvista vtk matplotlib pillow geometric pyscf-dispersion
+pip install --prefer-binary -e .                         # everything it needs, and the esp-figure command
 python tests/test_water.py                               # ~1 min, should print "ok"
 ```
 
-Tests: `tests/test_*.py` (features) and `tests/sanity/*.py` (checks against reference numbers: Multiwfn NCI,
-literature frequencies, IR intensities, ...). `python tests/run_all.py` runs them all (several hours, real DFT);
-`python tests/run_all.py water extrema` runs only matching ones.
+To update: `git pull`, then the same `pip install` line. No display is needed (a harmless `bad X server connection` or
+`libEGL` warning may print).
 
-`geometric` is needed for `--opt`, `pyscf-dispersion` for `--d3`. Rendering is
-offscreen, so no display is needed (a harmless `bad X server connection` warning may print).
+**On a server or virtual machine**, `bash scripts/setup_linux.sh` does the last three steps, tests `calc` and `render` on
+water and prints settings that suit the machine. It never uses `sudo`: if a system package is missing it prints the
+command. Without admin rights `calc` still works; copy `runs/<name>/` to your own computer and `render` there.
 
 **Big machines:** PySCF uses all cores and, by default, at most 4 GB of RAM (the rest goes
 to scratch files, which is slow). For large jobs such as `--freq`, raise the limit
 (in MB) and put scratch on a large local disk:
 
 ```bash
+export OMP_NUM_THREADS=16              # cores per calculation, if you share the machine
 export PYSCF_MAX_MEMORY=64000          # e.g. 64 GB
 export PYSCF_TMPDIR=/path/to/big/disk  # default ~/.cache/esp-scratch
 ```
@@ -48,7 +49,8 @@ export PYSCF_TMPDIR=/path/to/big/disk  # default ~/.cache/esp-scratch
 ## How to use
 
 Two commands: `calc` does the chemistry once (minutes to hours), `render` makes the pictures (seconds) and can be repeated
-freely. Run them in the `esp-figure` folder; in a new terminal, first run `source ~/esp-venv/bin/activate`. Keep the quotes
+freely. Run them in the `esp-figure` folder (after the install above, `esp-figure calc ...` is
+the same command and works in any folder); in a new terminal, first run `source ~/esp-venv/bin/activate`. Keep the quotes
 around a SMILES. The example is acrylic acid, the molecule this tool was checked on against Gaussian 16.
 
 ### 1. First figure
@@ -131,7 +133,25 @@ A flexible molecule has many shapes and the figure shows one. Say which in the c
 anything that depends on shape. `--no-hbond` starts from a shape without an internal hydrogen bond. Then read
 [Limitations](#limitations--read-before-publishing).
 
-### 6. If something goes wrong
+### 6. Many or long calculations
+
+Write one command per line in a text file, for example `jobs.txt`:
+
+```
+calc "C=CC(=O)O" --name acrylic --rerank 3 --opt --d3 --solvent water
+render acrylic
+```
+
+Then start the queue so that it continues after you log out:
+
+```bash
+nohup python scripts/run_queue.py jobs.txt > queue.log 2>&1 &
+```
+
+`queue.log` shows how far it is and `jobs.txt.logs/` the output of each command. After a crash or a failure run the same line again: finished
+commands are skipped and an interrupted `--opt` continues from its last step. Run one large job at a time.
+
+### 7. If something goes wrong
 
 | Message | What to do |
 |---|---|
@@ -141,6 +161,11 @@ anything that depends on shape. `--no-hbond` starts from a shape without an inte
 | `PySCF has no ... basis` | that option doesn't work for this element (Ga to Kr, incl. Se and Br): leave the option out |
 | `holds a different molecule`, `computed at a different level of theory` | the name is taken: use another `--name`, or `--force` to replace the old run |
 | `SCF did not converge` | don't use the result; check the geometry and the charge |
+| `--opt: not converged` | repeat the same command: it continues from the last step |
+| `syntax error near unexpected token '('` | put the SMILES in quotes |
+| `Segmentation fault` in `render` | graphics libraries are missing, see [Install](#install) |
+| `No space left on device` | point `PYSCF_TMPDIR` at a folder on a larger disk |
+| `Killed` | out of memory: lower `PYSCF_MAX_MEMORY`, or use a larger machine |
 
 ### All options
 
@@ -167,7 +192,7 @@ anything that depends on shape. `--no-hbond` starts from a shape without an inte
 | `--charge Q` | total charge for `.xyz` input; the other inputs carry their own |
 
 **Multiwfn for `--igm`:** download the Linux noGUI build from the Multiwfn website by hand (it has a CAPTCHA)
-and unpack it so that `/root/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it anywhere and point the
+and unpack it so that `~/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it anywhere and point the
 `MULTIWFN` environment variable at the executable (e.g. `export MULTIWFN=$HOME/multiwfn/Multiwfn_noGUI`; a glob works too). Details: `docs/multiwfn-nci-check.md`.
 Every other option works without it.
 
@@ -212,6 +237,17 @@ negative ESP, blue positive.
   gas phase ~20 %. Use `--solvent water` for anything about aqueous systems, and add `--ref-level` for final
   numbers: `calc --ref-level --solvent water` reproduces the Gaussian extrema within 0.4 % (`tests/test_reflevel.py`). UV-Vis has no sanity check at all;
   IR and IGM in solvent are untested.
+
+## Code and tests
+
+`esp_figure.py` is the command and re-exports the public functions of the package `espfig/`: `constants.py` (every fixed
+choice of the method, with its reason), `geometry.py` (input, conformers, H-bonds), `calc.py` (the DFT run and
+`method.txt`), `surface.py` and `surfstats.py` (surface, ESP, extrema, statistics), `analyses.py` (`--freq`, `--ir`, `--nci`, `--igm`,
+`--charges`, ...), `figures.py` (`render`, `panel`), `records.py` (`results.json`, `compare`) and `cli.py` (options).
+
+`tests/test_*.py` test the features and `tests/sanity/*.py` check against reference numbers (Multiwfn NCI,
+literature frequencies, IR intensities, ...). `python tests/run_all.py` runs them all (several hours, real DFT);
+`python tests/run_all.py water extrema` runs only matching ones.
 
 ## Citing
 

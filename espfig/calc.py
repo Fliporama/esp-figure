@@ -20,9 +20,9 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
     import glob
     if igm_frags is not None and not igm:
         sys.exit("--igm-frags needs --igm")
-    if igm and not glob.glob(MULTIWFN):
+    if igm and not any(map(shutil.which, sorted(glob.glob(MULTIWFN))[-1:])):   # which: a file with its executable bit set
         sys.exit(f"--igm needs Multiwfn (noGUI) at {MULTIWFN}; install it by hand (docs/multiwfn-nci-check.md) "
-                 "and/or set the MULTIWFN environment variable to the Multiwfn_noGUI executable")
+                 "and/or set the MULTIWFN environment variable to the Multiwfn_noGUI file (not its folder), made executable with chmod +x")
     if ir and not freq:
         sys.exit("--ir needs --freq (intensities are projected on its normal modes)")
     if charges not in (None, "mk", "chelpg"):
@@ -90,7 +90,7 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
     from pyscf.tools import cubegen
     if not os.environ.get("PYSCF_TMPDIR"):    # scratch on disk: /tmp may be a RAM disk (7.7 GB in this WSL), and the
         pyscf.lib.param.TMPDIR = str(Path.home() / ".cache" / "esp-scratch")   # PAM3 DF Hessian needs > 9 GB of it
-        Path(pyscf.lib.param.TMPDIR).mkdir(parents=True, exist_ok=True)
+    Path(pyscf.lib.param.TMPDIR).mkdir(parents=True, exist_ok=True)
 
     t0, version = time.time(), code_version()   # now: the code may be edited during a long run
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)
@@ -216,7 +216,7 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
     t1, rec, final, out = time.time(), {}, out, out / "partial"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir()
-    (out / "mol.xyz").write_text(xyz_text(sym, xyz, name))
+    (out / "mol.xyz").write_text(xyz_text(sym, xyz, name), encoding="utf-8")
 
     # Surface: isosurface of the density. ESP only at its vertices (full-grid ESP is >10x slower).
     cubegen.density(mol, str(out / "dens.cube"), dm, nx=grid, ny=grid, nz=grid, margin=MARGIN)
@@ -321,7 +321,7 @@ ESP range on surface: {V.min():.4f} to {V.max():.4f} a.u.
 {check}{orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
 wall time: {time.time() - t0:.0f} s
 caption: Electrostatic potential mapped onto the {ISO} a.u. electron-density isosurface, computed at the {alevel} level with PySCF {pyscf.__version__} ({geo}).{SOLV_NOTE if solvent else ""}
-""")
-    print(log.read_text())
+""", encoding="utf-8")   # explicit: libraries or the VM may have set an ASCII locale
+    print(log.read_text(encoding="utf-8"))
     publish(out, final)
     return final

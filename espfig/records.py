@@ -65,8 +65,8 @@ def same_xyz(path, sym, xyz):
     """Is the (first) geometry in path the same as sym, xyz, within the rounding of our files? True if there is no such file."""
     if not Path(path).exists():
         return True
-    s, x = read_xyz(path)
-    return s == list(sym) and bool(np.abs(x - xyz).max() < 1e-4)
+    rows = [l.split() for l in Path(path).read_text(encoding="utf-8").splitlines()[2:2 + len(sym)]]   # not read_xyz: one frame only
+    return [r[0] for r in rows] == list(sym) and np.allclose([[float(v) for v in r[1:4]] for r in rows], xyz, rtol=0, atol=1e-4)
 
 
 def read_run(out):

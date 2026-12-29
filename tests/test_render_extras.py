@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as root:
     assert ex["min"]["atom"].startswith("O") and ex["max"]["atom"].startswith("H"), ex
     assert ex["min"]["value"] == surf["esp"].min() and ex["max"]["value"] == surf["esp"].max()
     render("water", style="rwb", root=root, extrema=True, hbond_lines=True)
-    cap = (out / "caption.txt").read_text()
+    cap = (out / "caption.txt").read_text(encoding="utf-8")
     assert "ESP minimum" in cap and "ESP maximum" in cap and "H-bonds drawn: none" in cap, cap
     assert (out / "rwb_esp.png").exists()
     panel(["water", "water"], ["a", "b"], style="rwb", out=str(Path(root) / "p.png"), root=root)   # ΔE is not ΔG

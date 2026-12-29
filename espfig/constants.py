@@ -44,7 +44,7 @@ NCI_S, NCI_RHO, NCI_LIM = 0.5, 0.05, 0.04   # --nci picture: RDG isovalue, densi
 UV_BASIS, UV_STATES, UV_FWHM = "6-31+G(d)", 10, 0.3
 EV2CM = 8065.544   # eV -> cm-1
 # Multiwfn_noGUI executable for --igm: environment variable MULTIWFN (a path or a glob; the newest match is used)
-MULTIWFN = os.environ.get("MULTIWFN", "/root/multiwfn/*/Multiwfn_noGUI")
+MULTIWFN = os.path.abspath(os.path.expanduser(os.environ.get("MULTIWFN") or "~/multiwfn/*/Multiwfn_noGUI"))
 IGM_EXT, IGM_STEP, IGM_ISO = 3.0, 0.2, 0.005
 SOLVENTS = {"water": 78.3553}   # dielectric constants for --solvent (PySCF/Gaussian value for water)
 # H-capped PAM trimer, syndiotactic (adjacent CONH2 alternate sides of the zigzag backbone; checked by tests/sanity/stereo.py).
