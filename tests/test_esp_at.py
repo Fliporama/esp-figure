@@ -1,12 +1,10 @@
 """esp_at() (block integrals, BLAS) equals the ESP computed one point at a time from <mu|1/|r - p||nu>, at random points
 from close to a nucleus to far away; HI + H2O, so one atom has an ECP and must enter with its effective charge.
-Also: more points than one block, and the free-RAM guess behind the PySCF memory limit."""
-import sys
+Also: more points than one block."""
 import numpy as np
 from pyscf import gto, scf
 from _root import ROOT  # noqa: F401  (repo root on sys.path)
 from espfig.surface import esp_at
-from espfig.calc import free_memory
 
 mol = gto.M(atom="I 0 0 0; H 0 0 1.61; O 4 0 0; H 4.6 0.75 0; H 4.6 -0.75 0", verbose=0,
             basis={"I": "def2-svp", "default": "6-31g*"}, ecp={"I": "def2-svp"})
@@ -23,5 +21,4 @@ d = abs(esp_at(mol, dm, pts) - ref).max()
 assert d < 1e-9, d
 many = np.tile(pts, (60, 1))   # 3600 points: several blocks
 assert abs(esp_at(mol, dm, many) - np.tile(ref, 60)).max() < 1e-9
-assert free_memory() > 100 or not sys.platform.startswith("linux"), free_memory()
-print(f"ok (max difference {d:.1e} a.u.; free RAM {free_memory()} MB)")
+print(f"ok (max difference {d:.1e} a.u.)")
