@@ -16,9 +16,12 @@ Target molecule: the H-capped **syndiotactic polyacrylamide trimer** (PAM3),
 `C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O` (`esp_figure.PAM3`, checked by `tests/sanity/stereo.py`).
 Figure style: the default 1600×1000 PNG; no journal requirements.
 
-## Status (2026-11-18)
+## Status (2026-12-29)
 
-**Features** (`esp_figure.py calc | render | panel`; README lists every option):
+**Code**: the package `espfig/` (modules listed in the README); `esp_figure.py` is the command and re-exports the public names. Setting
+`esp_figure.X` in a script doesn't change the module that uses X: set `espfig.<module>.X`, or use the option (`--grid`).
+
+**Features** (`esp_figure.py calc | render | panel | compare | ensemble`; the README has a step-by-step guide and every option):
 - Input SMILES or `.xyz`. Guards refuse unsupported elements, odd electron counts (unless `--spin`) and
   unspecified stereo before any compute. Supported with SMILES: H C N O F Si P S Cl Br; Ga–Kr (6-31G(d)) and Z > 36 via `.xyz`
   (def2-SVP + ECP mixed basis).
@@ -32,6 +35,13 @@ Figure style: the default 1600×1000 PNG; no journal requirements.
   extremum, Multiwfn-style; extrema.txt; only expected-sign ones drawn), `--hbonds`; `panel` for side-by-side maps.
   No specular on the ESP surface (a glint read as V ≈ 0). Solvent runs add a caption sentence on the convention
   (solute polarised by the continuum, continuum charges not mapped).
+
+- Records: `results.json` per run; `compare`; a run is written to `partial/` and moved when complete; a cached run is refused if charge,
+  coordinates, level or `--grid` differ; `--opt` that runs out of steps stops with a message instead of passing as optimised.
+- Surface: a warning if it is cut off, open or in pieces; `surface.txt` (area, volume, GIPF statistics, per atom), within 1 % of Multiwfn on
+  water, formamide and acrylic acid (`ref/validate_surfstats.txt`; NH4+: sigma^2 within 1.5 %).
+- `ensemble`: Boltzmann-weighted ESP statistics over conformers. PAM3 not run yet.
+- IR step 0.01 bohr since 2026-12-29 (0.001 gave noise of a few %): recompute older IR intensities before use.
 
 **Validation against a reference Gaussian 16 + Multiwfn calculation** (acrylic acid; raw files local in the
 gitignored `ref/esp-20260212/`; `ref/validate_acrylic.{py,txt}`, `tests/test_reflevel.py`, `tests/test_extrema.py`):
@@ -73,7 +83,7 @@ checks against reference numbers (each docstring is the contract; exit 0 pass / 
 `esp_figure`. Before committing a change, run the tests that touch it (cap threads with `OMP_NUM_THREADS` if a
 long calculation is running).
 
-**Next** (`IMPROVEMENTS.md` has the full open list): render PAM3 fold/ext at `--ref-level`;
+**Next** (`IMPROVEMENTS.md` has the full open list): PAM3 with `ensemble` (M1) and the grid convergence run (S6), both for the CityU machine;
 small items S5–S10; major M1 (conformer ensembles, needed before any fold/ext claim), M2 (GPU, lab computer;
 specs pending: OS, cores, RAM, disk, NVIDIA GPU), M6 (package + Colab notebook). Stearyl acrylate: gas phase only,
 hand-built all-trans `.xyz`, too big for `--freq` here; butyl acrylate is the cheap head-group model.

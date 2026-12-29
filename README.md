@@ -199,7 +199,7 @@ commands are skipped and an interrupted `--opt` continues from its last step. Ru
 | `--fukui` | condensed Fukui functions f+/f− → `fukui.txt` |
 | `--ir` (with `--freq`) | IR spectrum: intensities from finite-difference dipole derivatives, frequencies scaled by 0.960 in the plot, Lorentzian FWHM 10 cm⁻¹ → `ir_spectrum.csv`, `ir.png` |
 | `--igm` (`--igm-frags "1-3;4-6"`) | IGMH weak-interaction plot via **Multiwfn** (needs a manual install, see below) → `igm.png` |
-| `--uvvis` | UV-Vis by TD-DFT: 10 singlet states, 6-31+G(d), Gaussian FWHM 0.3 eV → `uvvis.csv`, `uvvis.png`. **Unvalidated**; gas phase, closed shell only. 10 states cover only the lowest bands: check that the band you care about lies below the last state |
+| `--uvvis` (`--uvvis-states N`) | UV-Vis by TD-DFT: N singlet states (default 10), 6-31+G(d), Gaussian FWHM 0.3 eV → `uvvis.csv`, `uvvis.png`. **Unvalidated**; gas phase, closed shell only. 10 states cover only the lowest bands; a warning says when the strongest band is at the top of the window: raise N |
 | `--spin N` | open-shell molecules (UKS), `.xyz` input only |
 | `--grid N` | points per axis of the density grid (default 100); finer for big molecules whose surface looks faceted |
 | `--charge Q` | total charge for `.xyz` input; the other inputs carry their own |
@@ -254,7 +254,7 @@ negative ESP, blue positive.
   cheaper: in water (`--d3 --solvent water`) ESP extrema come out ~10 % weaker than that reference level, in the
   gas phase ~20 %. Use `--solvent water` for anything about aqueous systems, and add `--ref-level` for final
   numbers: `calc --ref-level --solvent water` reproduces the Gaussian extrema within 0.4 % (`tests/test_reflevel.py`). UV-Vis has no sanity check at all;
-  IR and IGM in solvent are untested.
+  IR in water is checked against total energies alone (`tests/test_ir_solvent.py`).
 
 ## Code and tests
 

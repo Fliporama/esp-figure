@@ -16,8 +16,7 @@ What is still open, by size. Finished work and the dated development log are in 
 - **Boron and Li, Na, Mg, Al, K, Ca, Sc-Zn are refused** although PySCF has 6-31G(d) for them. Boron is the obvious gap; adding
   elements is a method decision.
 - A closed-shell SMILES of a triplet ground state (`O=O`) runs as a singlet without a warning.
-- IR and IGM in solvent are untested. Raman is not implemented.
-- Smaller presentation options: surface opacity / solid vs. mesh, atom labels and numbering.
+- Raman is not implemented.
 - Optional science: a pentamer (the middle unit is closer to the polymer than a trimer's), 6-31+G(d,p) or
   `--ref-level` for quoted numbers.
 
@@ -33,37 +32,24 @@ What is still open, by size. Finished work and the dated development log are in 
 
 | # | Change | Source | Why | Cost |
 |---|---|---|---|---|
-| S5 | Surface integrity in `calc`: warn if the isosurface touches the box (clipped) and report the electrons enclosed by it | espmap (a clipped surface changed a value by 26 % silently) | Today only caught by looking | 1–2 h |
-| S6 | Grid-spacing convergence, once: PAM3 at 100³ vs a finer grid, extrema difference recorded in the README | espmap error budget | Gives the extrema a stated grid uncertainty. A run, not a feature | overnight run |
-| S7 | `results.json` next to `method.txt`: extrema, energies, level, limits, software versions, `git describe --dirty` | espmap record | Compare runs by script instead of copying numbers; the commit says which code made a figure | 2–3 h |
-| S8 | `render --html`: interactive 3D view (rotate, hover V), same colours and limits | espmap (plotly), EPM-Studio | Pick views, share with people without Python. PyVista exports HTML, no new dependency | 2–3 h |
-| S9 | Rotation GIF/MP4 (`render --movie`) | EPM-Studio, xyzrender | Talks and slides | 2 h |
+| S6 | Grid-spacing convergence, once: PAM3 at 100³ vs a finer grid, extrema difference recorded in the README | espmap error budget | Gives the extrema a stated grid uncertainty. A run, not a feature (`calc --grid N`) | overnight run |
 
 ## Major improvements (days each)
 
 They change what the tool can claim, not just how figures look. One at a time, each with its own design and
 sanity check first.
 
-- **M1. Conformer ensembles.** `calc --ensemble K`: K conformers (spread across shapes, folded and extended
-  labelled), each a normal run, then statistics per ESP site and on fold − ext energies, optionally Boltzmann
-  weighted by the free energies already computed. Why: conformers can move V_min by several kcal/mol, more than
-  the basis set (espmap: up to 5.2); the PAM3 fold vs ext gap (~1.5 kcal/mol in G) is one conformer each. Needed
-  before any published fold/ext claim. Cost: days + long compute.
+- **M1. Conformer ensembles: the PAM3 run.** The `ensemble` command exists; PAM3 has not been run with it. The default search of 50
+  misses PAM3's lowest MMFF94 minimum (by 0.24 kcal/mol), so use `--confs 1000`. Needed before any published fold/ext claim.
+  Cost: roughly 3–7 h per conformer on the laptop with `--opt --d3 --solvent water`.
 - **M2. GPU backend.** `--gpu` via gpu4pyscf for SCF, ESP and gradients (espmap: 4–10× on a Colab L4, agreeing to
   < 0.001 kcal/mol; closed shell, gas, density fitted only). Bigger molecules and ensembles become practical.
   Validate PCM/SMD and D3 on GPU ourselves.
-- **M3. Quantitative surface analysis** (Multiwfn-style): positive/negative areas, area-weighted mean, σ²₊, σ²₋,
-  σ²_tot, ν (GIPF), and per-atom or per-group surface regions with their own V_min/V_max/mean. Turns pictures
-  into numbers you can tabulate (e.g. amide O vs N–H sites, fold vs ext). Check against Multiwfn on acrylic acid.
-  Cost: 1–2 days.
-- **M4. Records and comparison.** Building on S7: `esp_figure.py compare A B` that refuses runs at different
-  levels, surfaces or limits and reports site differences with an uncertainty (conformer + grid from M1/S6).
-  Cost: 1–2 days after S7 and M3.
+- **M4. Uncertainty in `compare`**: it prints site differences without an error bar; add one from the ensemble spread and S6.
 - **M5. Measured error budget for PAM3**, kept as data plus a test that recomputes the numbers: basis
   (6-31G(d) → 6-311+G(d,p)), solvent model (PCM/SMD/gas), functional, grid, geometry level, conformer. Every
   number in a caption gets an error bar; the test keeps the README in line with the data. Cost: long runs + 1 day.
-- **M6. Installable package and notebook.** `pip install esp-figure` with an `esp-figure` command, and one Colab
-  notebook (SMILES in, figures and caption out), for users without this setup. Cost: 1–2 days.
+- **M6. Notebook**: one Colab notebook (SMILES in, figures and caption out), and the package on PyPI. `pip install .` works.
 - **M8. Solvent reaction-field option**: `--include-reaction-field` also maps the potential of the continuum's
   surface charges, so both solvent conventions can be shown (espmap: they nearly cancel the solvent shift of the
   extrema). Cost: ~1 day.
