@@ -55,7 +55,8 @@ assert base.shape == (1000, 1600, 3), base.shape
 render("water", style="rwb", root=R, view=[0, 0, 1], transparent=True)
 rgba = png(w)
 over_white = rgba[..., :3] * rgba[..., 3:] / 255 + 255 - rgba[..., 3:]
-assert rgba[0, 0, 3] == 0 and abs(over_white - base).max() <= 3, abs(over_white - base).max()
+d = abs(over_white - base)
+assert rgba[0, 0, 3] == 0 and d.max() <= 8 and d.mean() < 0.3, (d.max(), d.mean())    # of 255: 8-bit rounding of the see-through layers
 render("water", style="rwb", root=R, view=[0, 0, 1], size=2400)
 big = np.asarray(Image.open(w / "rwb_esp.png").resize((1600, 1000), Image.BOX)).astype(float)
 assert abs(big - base).mean() < 1.5, abs(big - base).mean()          # same layout, only finer (text and bar included)

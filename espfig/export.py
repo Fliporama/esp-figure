@@ -25,7 +25,7 @@ footer{padding:8px 14px;border-top:1px solid #ddd;font-size:13px;max-height:24vh
 same viewing direction (the picture may be turned in its plane).<br>@CAPTION@</footer>
 <script>
 const D=@DATA@;
-const $=i=>document.getElementById(i),cv=$("c"),gl=cv.getContext("webgl2",{antialias:true,preserveDrawingBuffer:true});
+const $=i=>document.getElementById(i),cv=$("c"),gl=cv.getContext("webgl2",{antialias:true,alpha:false,preserveDrawingBuffer:true});
 if(!gl)$("tip").style.display="block",$("tip").textContent="This page needs WebGL 2.";
 const buf=(s,T)=>new T(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
 const P=buf(D.points,Float32Array),V=buf(D.esp,Float32Array),F=buf(D.faces,Uint32Array);

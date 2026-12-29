@@ -84,8 +84,7 @@ def crop_map(path):
     if img.shape[2] == 4:                                    # --transparent: put it on white
         img = img[..., :3] * img[..., 3:] + 1 - img[..., 3:]
     img = img[:, : int(img.shape[1] * 0.86)].copy()          # drop the render's own colour bar (title starts at x ~ 0.866)
-    ink = img.min(axis=2) < 0.97
-    parts, n = label(ink, np.ones((3, 3)))
+    parts, n = label(img.min(axis=2) < 0.995, np.ones((3, 3)))
     size = np.bincount(parts.ravel())
     size[0] = 0
     for i, box in enumerate(find_objects(parts), 1):         # corner notes: small pieces of pure grey, away from the molecule
@@ -367,15 +366,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         p.disable_anti_aliasing()
         p.set_background("white")             # 0xffffff is never a triangle id
         p.add_mesh(m, scalars="id", rgb=True, lighting=False, preference="cell")
-        if ex:   # the balls widen the scene, which moves the picture's camera a little: use that one, or white specks appear at outlines
-            q = pv.Plotter(off_screen=True, window_size=win)
-            q.add_mesh(mesh)
-            markers(q)
-            aim(q)
-            p.camera = q.camera.copy()
-            q.close()
-        else:
-            aim(p)
+        aim(p)
         img = p.screenshot(return_img=True).astype(np.int64)
         p.close()
         code = img[..., 0] + (img[..., 1] << 8) + (img[..., 2] << 16)
@@ -396,11 +387,11 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
             add_surface(p)
         aim(p, tilt, axis, shift, flat)
         img = p.screenshot(return_img=True)
-        if transparent:   # alpha from the same picture on white and on black: exact for see-through and smoothed pixels alike
+        if transparent:   # alpha from the same picture on white and on black: right for see-through and smoothed pixels alike
             p.set_background("black")
             p.render()                        # screenshot() alone would return the first picture again
             black = p.screenshot(return_img=True).astype(float)
-            alpha = 1 - (img - black).clip(0).max(axis=2, keepdims=True) / 255
+            alpha = 1 - (img - black).mean(axis=2, keepdims=True).clip(0) / 255
             rgb = np.divide(black, alpha, out=np.zeros_like(black), where=alpha > 0)
             img = np.dstack([rgb, 255 * alpha]).round().clip(0, 255).astype(np.uint8)
         if labels and path.name in ("ball.png", "rainbow_esp.png", "rwb_esp.png"):
