@@ -11,7 +11,7 @@ and after render: ball.png, <style>_esp.png, caption.txt (+ homo/lumo .cube/.png
 """
 import argparse
 
-from .constants import CONFS, GRID, OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3
+from .constants import CONFS, GRID, OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, UV_STATES
 from .calc import calc
 from .ensemble import ensemble
 from .figures import panel, render
@@ -55,6 +55,9 @@ def main():
                    help='with --igm: fragments, 1-based mol.xyz indices, e.g. "1-3;4-6"; default the covalently bonded molecules')
     c.add_argument("--uvvis", action="store_true",
                    help="TD-DFT UV-Vis (10 states, 6-31+G(d), FWHM 0.3 eV; gas phase, closed shell) -> uvvis.csv, uvvis.png")
+    c.add_argument("--uvvis-states", type=int, default=UV_STATES, metavar="N",
+                   help=f"with --uvvis: number of singlet states (default {UV_STATES}); raise it if calc warns that the "
+                        "strongest band sits at the top of the computed window")
     c.add_argument("--ref-level", action="store_true",
                    help=f"surface, ESP and analyses from one PBE0-D3(BJ)/{REF_BASIS} single point (SMD with --solvent), the level "
                         "checked against Gaussian 16; geometry, --freq, --ir stay at the run's level (PAM3: ~5x the SCF time)")
@@ -112,7 +115,7 @@ def main():
     a = ap.parse_args()
     if a.cmd == "calc":
         calc(a.input, a.name, a.charge, a.opt, a.force, a.no_hbond, d3=a.d3, solvent=a.solvent, rerank=a.rerank,
-             orbitals=a.orbitals, opt_conv=a.opt_conv, freq=a.freq, spin=a.spin, charges=a.charges, nci=a.nci, fukui=a.fukui, nci_step=a.nci_step, ir=a.ir, igm=a.igm, igm_frags=a.igm_frags, uvvis=a.uvvis, ref_level=a.ref_level, grid=a.grid)
+             orbitals=a.orbitals, opt_conv=a.opt_conv, freq=a.freq, spin=a.spin, charges=a.charges, nci=a.nci, fukui=a.fukui, nci_step=a.nci_step, ir=a.ir, igm=a.igm, igm_frags=a.igm_frags, uvvis=a.uvvis, ref_level=a.ref_level, grid=a.grid, uvvis_states=a.uvvis_states)
     elif a.cmd == "ensemble":
         ensemble(a.input, a.name, a.k, a.pick, a.window, a.temp, a.confs, opt=a.opt, freq=a.freq, opt_conv=a.opt_conv, d3=a.d3,
                  solvent=a.solvent, ref_level=a.ref_level)

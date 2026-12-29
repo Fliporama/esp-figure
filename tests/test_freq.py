@@ -1,4 +1,5 @@
 """--freq: optimised water is a minimum (3 real modes near the day-session values); planar NH3 is a saddle (1 imaginary);
+linear HCN keeps both bends (3N-5 modes) and a single atom is refused;
 asking for --freq on a finished run without frequencies recomputes instead of returning the old method.txt;
 with D3 + PCM the analytic frequencies match a finite-difference Hessian (so both terms are in it)."""
 import re, tempfile
@@ -52,6 +53,14 @@ with tempfile.TemporaryDirectory() as root:
     fd = np.sort(thermo.harmonic_analysis(mol, (H + H.transpose(1, 0, 3, 2)) / 2, imaginary_freq=False)["freq_wavenumber"])
     assert n == 0 and np.abs(np.array(f) - fd).max() < 5, (f, fd)
     print("D3+PCM analytic vs finite-difference:", f, fd.round(1))
+
+    f, n = freqs(calc("C#N", "hcn", root=root, opt=True, freq=True))   # 3N-5 = 4 modes, the bend twice
+    assert n == 0 and len(f) == 4 and abs(f[0] - f[1]) < 5 < 500 < f[0], f
+    try:
+        calc("[Cl-]", "cl", root=root, freq=True)
+        raise AssertionError("--freq of an atom accepted")
+    except SystemExit as e:
+        assert "single atom" in str(e), e
 
     xyz = Path(root) / "nh3.xyz"
     xyz.write_text("4\nplanar NH3\nN 0 0 0\nH 1.0 0 0\nH -0.5 0.866 0\nH -0.5 -0.866 0\n")

@@ -20,7 +20,9 @@ OPT_CONV = {  # geomeTRIC rules, recorded in method.txt
 }
 FREQ_NOISE = 50  # cm-1; imaginary modes smaller than this are reported as likely noise (soft torsions)
 # --ir (user, 2026-11-15): scale 0.960 (NIST CCCBDB, B3LYP/6-31G*) on the plotted spectrum only; Lorentzian FWHM 10 cm-1
-IR_SCALE, IR_FWHM, IR_STEP = 0.960, 10.0, 1e-3   # IR_STEP: finite-difference step for the dipole derivatives (bohr)
+# IR_STEP: finite-difference step for the dipole derivatives (bohr). 1e-3 (until 2026-12-28) divided the SCF's leftover
+# error by too little: HCN's two equal bends came out 35.17/33.74 km/mol (35.14 converged), weak bands up to 17 % off
+IR_SCALE, IR_FWHM, IR_STEP = 0.960, 10.0, 1e-2
 IR_KM = 974.88   # (e/sqrt(amu))^2 -> km/mol
 ORB_ISO = 0.02   # orbital isovalue (a.u.) for the HOMO/LUMO pictures, a common GaussView-like choice
 ORB_COLORS = ("#2e8b57", "#8e44ad")   # +/- phase: green/purple, so no one reads them as ESP red/blue
