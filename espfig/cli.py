@@ -11,8 +11,9 @@ and after render: ball.png, <style>_esp.png, caption.txt (+ homo/lumo .cube/.png
 """
 import argparse
 
-from .constants import GRID, OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3
+from .constants import CONFS, GRID, OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3
 from .calc import calc
+from .ensemble import ensemble
 from .figures import panel, render
 from .records import compare
 
@@ -79,10 +80,29 @@ def main():
     m = sub.add_parser("compare", help="energies, ESP extrema, dipole, H-bonds of finished runs in one Markdown table (seconds)")
     m.add_argument("names", nargs="+", help="two or more run names")
     m.add_argument("--out", default="runs/compare.md")
+    e = sub.add_parser("ensemble", help="calc on several conformers of one SMILES + Boltzmann-weighted ESP statistics (resumable)")
+    e.add_argument("input", help="SMILES string")
+    e.add_argument("--name", required=True, help="results go to runs/<name>/: ensemble.txt, and one calc run per conformer in cNN/ (render <name>/cNN works)")
+    e.add_argument("-k", type=int, default=5, help="number of conformers (default 5); a larger -k later only computes the new ones")
+    e.add_argument("--pick", choices=["lowest", "spread"], default="lowest",
+                   help="lowest: the k lowest MMFF94 energies; spread: k shapes as different as possible (greedy max-min RMSD) within --window")
+    e.add_argument("--window", type=float, default=6.0, metavar="KCAL", help="with --pick spread: highest MMFF94 energy above the lowest (default 6)")
+    e.add_argument("--confs", type=int, default=CONFS, metavar="N",
+                   help=f"conformers embedded in the MMFF94 search (default {CONFS}; floppy molecules need hundreds, takes seconds to minutes)")
+    e.add_argument("--temp", type=float, default=298.15, metavar="K", help="temperature of the Boltzmann weights (default 298.15)")
+    e.add_argument("--opt", action="store_true", help="as in calc, for every conformer; those that end in the same minimum count once")
+    e.add_argument("--opt-conv", choices=sorted(OPT_CONV), default="gau", help="as in calc")
+    e.add_argument("--freq", action="store_true", help="as in calc (needs --opt): weights from quasi-RRHO free energies instead of electronic energies")
+    e.add_argument("--d3", action="store_true", help="as in calc")
+    e.add_argument("--solvent", choices=sorted(SOLVENTS), help="as in calc")
+    e.add_argument("--ref-level", action="store_true", help="as in calc")
     a = ap.parse_args()
     if a.cmd == "calc":
         calc(a.input, a.name, a.charge, a.opt, a.force, a.no_hbond, d3=a.d3, solvent=a.solvent, rerank=a.rerank,
              orbitals=a.orbitals, opt_conv=a.opt_conv, freq=a.freq, spin=a.spin, charges=a.charges, nci=a.nci, fukui=a.fukui, nci_step=a.nci_step, ir=a.ir, igm=a.igm, igm_frags=a.igm_frags, uvvis=a.uvvis, ref_level=a.ref_level, grid=a.grid)
+    elif a.cmd == "ensemble":
+        ensemble(a.input, a.name, a.k, a.pick, a.window, a.temp, a.confs, opt=a.opt, freq=a.freq, opt_conv=a.opt_conv, d3=a.d3,
+                 solvent=a.solvent, ref_level=a.ref_level)
     elif a.cmd == "panel":
         panel(a.names, a.labels, a.style, a.out)
     elif a.cmd == "compare":

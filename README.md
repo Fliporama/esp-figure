@@ -130,10 +130,23 @@ In `method.txt`:
 - there is no `WARNING`. For example, a gas-phase anion that can't hold its extra electron gets one: use `--solvent water`.
 
 A flexible molecule has many shapes and the figure shows one. Say which in the caption, and compare several before claiming
-anything that depends on shape. `--no-hbond` starts from a shape without an internal hydrogen bond. Then read
+anything that depends on shape: `--no-hbond` starts from a shape without an internal hydrogen bond, and `ensemble` (next section) averages over
+several shapes. Then read
 [Limitations](#limitations--read-before-publishing).
 
-### 6. Many or long calculations
+### 6. Several conformers
+
+```bash
+python esp_figure.py ensemble CCCC --name butane -k 2 --opt --freq
+```
+
+`ensemble` runs `calc` on the `-k` lowest force-field shapes of a SMILES and writes `runs/<name>/ensemble.txt`: Boltzmann weights, the weighted mean
+and spread of the ESP extrema, H-bonded and folded/extended populations, and how far each moves if an energy is wrong by 1 kcal/mol. Read the last
+block of that file, on what the numbers can't show. With `--opt --freq` the weights come from free energies, otherwise from electronic
+energies only. `--pick spread` takes shapes as different as possible instead of the lowest ones. For long flexible chains add `--confs 1000`:
+the default search of 50 is too small for them. The same command resumes after an interruption, and each shape is a normal run (`render butane/c01`).
+
+### 7. Many or long calculations
 
 Write one command per line in a text file, for example `jobs.txt`:
 
@@ -151,7 +164,7 @@ nohup python scripts/run_queue.py jobs.txt > queue.log 2>&1 &
 `queue.log` shows how far it is and `jobs.txt.logs/` the output of each command. After a crash or a failure run the same line again: finished
 commands are skipped and an interrupted `--opt` continues from its last step. Run one large job at a time.
 
-### 7. If something goes wrong
+### 8. If something goes wrong
 
 | Message | What to do |
 |---|---|
@@ -243,7 +256,7 @@ negative ESP, blue positive.
 `esp_figure.py` is the command and re-exports the public functions of the package `espfig/`: `constants.py` (every fixed
 choice of the method, with its reason), `geometry.py` (input, conformers, H-bonds), `calc.py` (the DFT run and
 `method.txt`), `surface.py` and `surfstats.py` (surface, ESP, extrema, statistics), `analyses.py` (`--freq`, `--ir`, `--nci`, `--igm`,
-`--charges`, ...), `figures.py` (`render`, `panel`), `records.py` (`results.json`, `compare`) and `cli.py` (options).
+`--charges`, ...), `figures.py` (`render`, `panel`), `ensemble.py` (`ensemble`), `records.py` (`results.json`, `compare`) and `cli.py` (options).
 
 `tests/test_*.py` test the features and `tests/sanity/*.py` check against reference numbers (Multiwfn NCI,
 literature frequencies, IR intensities, ...). `python tests/run_all.py` runs them all (several hours, real DFT);

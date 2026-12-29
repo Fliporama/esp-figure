@@ -17,6 +17,7 @@ from espfig.surfstats import surface_check, surface_stats, atom_surface, write_s
 from espfig.analyses import (fukui_scf, fit_points, fit_charges, igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals,
                              run_freq, run_ir, run_uvvis)  # noqa: F401
 from espfig.calc import calc  # noqa: F401
+from espfig.ensemble import ensemble  # noqa: F401
 from espfig.figures import stick_offsets, auto_view, method_text, colormap, panel, render  # noqa: F401
 from espfig.records import compare, read_run  # noqa: F401
 from espfig.cli import main
