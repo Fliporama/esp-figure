@@ -23,7 +23,7 @@ do the rest inside Ubuntu.
 
 ```bash
 git clone https://github.com/Fliporama/esp-figure.git && cd esp-figure
-sudo apt install -y python3-venv libgl1 libxrender1      # Ubuntu/WSL only
+sudo apt install -y python3-venv libegl1 libgl1 libxrender1   # Ubuntu/WSL only
 python3 -m venv ~/esp-venv && source ~/esp-venv/bin/activate
 pip install --prefer-binary pyscf rdkit pyvista vtk matplotlib pillow geometric pyscf-dispersion
 python tests/test_water.py                               # ~1 min, should print "ok"
@@ -45,32 +45,101 @@ export PYSCF_MAX_MEMORY=64000          # e.g. 64 GB
 export PYSCF_TMPDIR=/path/to/big/disk  # default ~/.cache/esp-scratch
 ```
 
-## Use
+## How to use
+
+Two commands: `calc` does the chemistry once (minutes to hours), `render` makes the pictures (seconds) and can be repeated
+freely. Run them in the `esp-figure` folder; in a new terminal, first run `source ~/esp-venv/bin/activate`. Keep the quotes
+around a SMILES. The example is acrylic acid, the molecule this tool was checked on against Gaussian 16.
+
+### 1. First figure
 
 ```bash
-# 1. Chemistry (minutes). Input: a SMILES string or an .xyz file.
-python esp_figure.py calc "C[C@@H](C(N)=O)C[C@H](C(N)=O)C[C@H](C)C(N)=O" --name pam3s
-
-# 2. Figures (seconds). Re-run freely to change the look.
-python esp_figure.py render pam3s [--style rwb|rainbow|both] [--limit 0.06,0.03] [--view=x,y,z|auto]
+python esp_figure.py calc "C=CC(=O)O" --name acrylic_draft
+python esp_figure.py render acrylic_draft --extrema
 ```
 
-The example is a syndiotactic polyacrylamide trimer (~3 min on a laptop).
-**Stereocentres must be specified** (`@`/`@@`): a SMILES like `CC(C(N)=O)CC(C(N)=O)CC(C)C(N)=O`
-is refused, because RDKit would give every conformer a random configuration, and the
-"lowest-energy conformer" would then compare different molecules.
+This is a draft: a force-field geometry in the gas phase. Everything is in `runs/acrylic_draft/`:
 
-Results go to `runs/<name>/`: `ball.png`, `rainbow_esp.png`, `rwb_esp.png`,
-`method.txt` (level of theory, surface, colour limits, software versions, energies)
-and, after `render`, `caption.txt` with a ready-to-use caption sentence.
-`runs/` is not part of the repository: copy run folders yourself to move results
-between machines.
+| File | Content |
+|---|---|
+| `ball.png` | ball-and-stick structure |
+| `rainbow_esp.png`, `rwb_esp.png` | the ESP map in two colour styles; red = negative, blue = positive in both |
+| `method.txt` | what was computed, how, and with which software versions |
+| `caption.txt` | text for the figure caption |
+| `mol.xyz` | the geometry, in Å |
 
-For final figures, add `--opt` to `calc` to optimise the geometry with DFT
-first (30–60 min for ~35 atoms). Without it, the geometry is a quick
-force-field draft.
+`runs/` is not part of the repository: copy run folders yourself to move results between machines.
 
-### Options
+### 2. What you can put in
+
+| Input | Example | Good to know |
+|---|---|---|
+| SMILES | `calc "C=CC(=O)O" --name a` | Write all stereocentres and double bonds (`@`, `@@`, `/`, `\`); unspecified ones are refused, because every conformer would be a random isomer |
+| `.xyz` | `calc mol.xyz --name a --charge -1` | Coordinates are used as given; `--charge` is needed for ions. For radicals add `--spin 1` |
+| `.mol`, `.sdf` | `calc mol.sdf --name a` | 3D coordinates are used as given (all H must be there); a 2D drawing gets a generated geometry |
+| `.cdxml` (ChemDraw) | `calc drawing.cdxml --name a` | Always read as a drawing. Check the SMILES that `method.txt` says it was read as |
+
+One molecule per run. Salts and complexes need 3D coordinates: a SMILES with `.` is refused, because it doesn't say where
+the parts sit. Elements: H C N O F Si P S Cl Br from any input; Ga, Ge, As, Se, Kr (6-31G(d)) and most elements heavier than Kr
+(def2-SVP + ECP, on those atoms only) from 3D coordinates.
+
+### 3. Choose a level
+
+| Level | Options | Error of ESP minimum / maximum | Use it for |
+|---|---|---|---|
+| Draft | none | −22 % / −19 % | checking the input, choosing a view |
+| Standard | `--opt --d3 --solvent water` | −8 % / −9 % | showing where a molecule is negative or positive |
+| Final | standard first, then `--ref-level` on that geometry | within 0.4 % | numbers you quote |
+
+The errors are for **one molecule**, acrylic acid in water at a fixed geometry, against PBE0-D3(BJ)/6-311+G(d,p)/SMD in Gaussian 16
+(`ref/validate_acrylic.txt`). Starting from the SMILES instead, so with our own geometry, the final level was
+within 2.6 %. Expect the same trend for yours, not the same numbers. For a gas-phase study leave out `--solvent`.
+
+```bash
+python esp_figure.py calc "C=CC(=O)O" --name acrylic --rerank 3 --opt --d3 --solvent water
+python esp_figure.py calc runs/acrylic/mol.xyz --name acrylic_final --d3 --solvent water --ref-level
+python esp_figure.py render acrylic_final --limit 0.11,0.055 --extrema all
+```
+
+`--rerank 3` compares the three best force-field shapes with DFT first. If `--opt` is interrupted, repeat the same command: it
+continues from the last step.
+
+### 4. Compare molecules
+
+Use the same `calc` options and the same `--limit` for all of them. `--limit 0.11,0.055` means ±0.11 a.u. for rainbow and ±0.055 a.u. for
+red-white-blue; choose it a little above the largest value in the `ESP range on surface` lines of the `method.txt` files.
+
+```bash
+python esp_figure.py calc "C=CC(N)=O" --name acrylamide --rerank 3 --opt --d3 --solvent water
+python esp_figure.py calc runs/acrylamide/mol.xyz --name acrylamide_final --d3 --solvent water --ref-level
+python esp_figure.py render acrylamide_final --limit 0.11,0.055 --extrema all
+python esp_figure.py panel acrylic_final acrylamide_final --labels "acrylic acid,acrylamide" --out runs/compare.png
+```
+
+### 5. Check before you publish
+
+In `method.txt`:
+- `geometry` says `optimised`, not only `(draft)`;
+- `SCF energy` says `converged: True`;
+- `ESP range on surface` lies inside your colour limits;
+- there is no `WARNING`. For example, a gas-phase anion that can't hold its extra electron gets one: use `--solvent water`.
+
+A flexible molecule has many shapes and the figure shows one. Say which in the caption, and compare several before claiming
+anything that depends on shape. `--no-hbond` starts from a shape without an internal hydrogen bond. Then read
+[Limitations](#limitations--read-before-publishing).
+
+### 6. If something goes wrong
+
+| Message | What to do |
+|---|---|
+| `unspecified stereo` | write `@`/`@@` or `/`, `\` in the SMILES |
+| `odd number of electrons` | wrong charge or a missing H; for a real radical use a 3D file and `--spin 1` |
+| `MMFF94 has no parameters` (a warning) | small molecules such as HCl or CO start from a rough geometry: add `--opt` |
+| `PySCF has no ... basis` | that option doesn't work for this element (Ga to Kr, incl. Se and Br): leave the option out |
+| `holds a different molecule`, `computed at a different level of theory` | the name is taken: use another `--name`, or `--force` to replace the old run |
+| `SCF did not converge` | don't use the result; check the geometry and the charge |
+
+### All options
 
 `calc` (run `python esp_figure.py calc -h` for details):
 
@@ -97,13 +166,6 @@ force-field draft.
 and unpack it so that `/root/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it anywhere and point the
 `MULTIWFN` environment variable at the executable (e.g. `export MULTIWFN=$HOME/multiwfn/Multiwfn_noGUI`; a glob works too). Details: `docs/multiwfn-nci-check.md`.
 Every other option works without it.
-
-**Input** is a SMILES string, or an `.xyz`, `.mol`, `.sdf` or ChemDraw `.cdxml` file with one molecule. 3D coordinates are used
-as given; a 2D drawing gets a generated conformer, and `method.txt` shows the SMILES it was read as (check it). Salts and
-complexes need 3D coordinates: a SMILES with `.` is refused, because it doesn't say where the parts sit.
-
-Elements with Z > 36 (e.g. I) are supported from `.xyz` input with def2-SVP + ECP on
-those atoms only. Ga, Ge, As, Se and Kr are supported from `.xyz` with 6-31G(d) (no ECP).
 
 `render`: `--extrema` marks the ESP minimum and maximum; `--extrema all` also marks every local minimum (cyan) and
 maximum (gold) on the surface, like Multiwfn, and lists them in `extrema.txt` (acrylic acid matches Multiwfn's 6 maxima
