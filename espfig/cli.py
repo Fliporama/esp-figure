@@ -11,7 +11,7 @@ and after render: ball.png, <style>_esp.png, caption.txt (+ homo/lumo .cube/.png
 """
 import argparse
 
-from .constants import CONFS, GRID, OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, UV_STATES
+from .constants import CONFS, GRID, OPT_CONV, REF_BASIS, SOLVENTS, UV_STATES
 from .calc import calc
 from .ensemble import ensemble
 from .figures import panel, render

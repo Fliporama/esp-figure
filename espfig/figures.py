@@ -3,8 +3,8 @@ import re, sys
 from pathlib import Path
 import numpy as np
 
-from .constants import (LIMITS, EXT_R, EXT_COLORS, SOLV_NOTE, IR_SCALE, IR_FWHM, ORB_ISO, ORB_COLORS, ORB_OPACITY, HB_CUT, NCI_S,
-                        NCI_RHO, NCI_LIM, UV_BASIS, UV_STATES, UV_FWHM, IGM_ISO, PAM3, COLORS)
+from .constants import (KCAL, LIMITS, EXT_R, EXT_COLORS, SOLV_NOTE, IR_SCALE, IR_FWHM, ORB_ISO, ORB_COLORS, ORB_OPACITY, HB_CUT, NCI_S,
+                        NCI_RHO, NCI_LIM, UV_BASIS, UV_STATES, UV_FWHM, IGM_ISO, COLORS)
 from .geometry import read_xyz, hbond_pairs, mol_from_xyz, bond_list
 from .export import write_html, write_movie
 from .surface import read_cube, esp_extrema, esp_local_extrema
@@ -172,7 +172,7 @@ def panel(names, labels=None, style="rainbow", out="runs/panel.png", root="runs"
     for ax in axs.flat[len(runs):]:
         ax.axis("off")
     for k, (ax, x) in enumerate(zip(axs.flat, runs)):
-        x["de"] = f"ΔE(elec.) = {(x['e'] - e0) * 627.5095:+.2f} kcal/mol" if same else "ΔE n/a (different molecule or level)"
+        x["de"] = f"ΔE(elec.) = {(x['e'] - e0) * KCAL:+.2f} kcal/mol" if same else "ΔE n/a (different molecule or level)"
         ax.imshow(x["img"])
         ax.axis("off")
         ax.set_title("\n".join(heads[k]), loc="left", fontsize=13, pad=30)
@@ -604,7 +604,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
             f"x y z in Å (mol.xyz frame); front = visible in the ESP pictures; drawn = front and of the expected sign "
             f"(minimum V < 0, maximum V > 0)\n"
             "# kind  V (a.u.)  V (kcal/mol)  nearest atom  x y z  front  drawn\n" + "".join(
-                f"{e['kind']} {e['value']:+.5f} {e['value'] * 627.5095:+8.2f} {e['atom']} "
+                f"{e['kind']} {e['value']:+.5f} {e['value'] * KCAL:+8.2f} {e['atom']} "
                 f"{e['point'][0]:.3f} {e['point'][1]:.3f} {e['point'][2]:.3f} {'yes' if e['front'] else 'no'} "
                 f"{'yes' if e['drawn'] else 'no'}\n" for e in loc),
             encoding="utf-8")

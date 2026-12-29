@@ -1,16 +1,15 @@
 """Run records: results.json (every number of a run, for scripts), the reader for finished runs (old ones have only
 method.txt), and `compare`."""
-import json, re, shutil, subprocess, sys, time
+import json, re, shutil, subprocess, sys
 from importlib import metadata
 from pathlib import Path
 import numpy as np
 
-from .constants import HB_CUT
+from .constants import HB_CUT, KCAL
 from .geometry import read_xyz, hbond_pairs, mol_from_xyz
 from .surface import esp_local_extrema
 
 SCHEMA = 1            # raise when a key changes meaning or disappears, not when one is added
-KCAL = 627.5095       # Hartree -> kcal/mol
 # Files made by calc or render that belong to one set of results: replaced or removed together (see publish)
 DERIVED = ("results.json", "mol.xyz", "dens.cube", "surf.vtk", "homo.cube", "lumo.cube", "rdg.cube", "sl2rho.cube", "dg_inter.cube",
            "igm_sl2rho.cube", "wfn.molden", "charges.txt", "surface.txt", "fukui.txt", "ir_spectrum.csv", "uvvis.csv", "caption.txt", "extrema.txt",

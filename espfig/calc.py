@@ -3,7 +3,7 @@ import os, re, shutil, sys, time
 from pathlib import Path
 import numpy as np
 
-from .constants import (B2A, H2EV, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, UV_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS, UV_STATES)
+from .constants import (B2A, H2EV, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, UV_BASIS, MULTIWFN, SOLVENTS, HEAVY_BASIS, UV_STATES)
 from .geometry import read_input, read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, no_basis, no_radius, geometry, mol_from_xyz
 from .surface import read_cube, esp_at, esp_local_extrema
 from .surfstats import surface_check, surface_stats, write_stats

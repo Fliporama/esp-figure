@@ -3,10 +3,9 @@ import re, sys, traceback
 from pathlib import Path
 import numpy as np
 
-from .constants import CONFS, HB_CUT
+from .constants import CONFS, HB_CUT, KCAL
 from .geometry import conformers, distinct_minima, fit_rmsd, hbonds, read_input, read_xyz, smiles_mol, xyz_text
 
-KCAL = 627.5095          # Eh -> kcal/mol
 R = 1.987204e-3          # gas constant, kcal/(mol K)
 QRRHO = 100.0            # cm-1; Grimme 2012 damping between harmonic and free-rotor entropy (PySCF default)
 

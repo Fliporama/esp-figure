@@ -2,9 +2,7 @@
 from pathlib import Path
 import numpy as np
 
-from .constants import B2A, ISO
-
-KCAL = 627.5095   # Hartree -> kcal/mol
+from .constants import B2A, ISO, KCAL
 
 
 def facets(surf):

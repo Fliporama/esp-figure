@@ -6,10 +6,9 @@ import numpy as np
 
 from .constants import (B2A, GRID, MARGIN, H2EV, FREQ_NOISE, IR_SCALE, IR_FWHM, IR_STEP, IR_KM, REF_BASIS, MK_RADII, MK_SHELLS,
                         MK_DENSITY, CHELPG_RADII, CHELPG_STEP, CHELPG_SHELL, NCI_S, NCI_RHO, NCI_LIM,
-                        UV_BASIS, UV_FWHM, EV2CM, MULTIWFN, IGM_EXT, IGM_STEP, PAM3)
-from .geometry import mol_from_xyz, bond_list, geometry
+                        UV_BASIS, UV_FWHM, EV2CM, MULTIWFN, IGM_EXT, IGM_STEP)
+from .geometry import mol_from_xyz, bond_list
 from .surface import esp_at
-from .figures import render
 
 
 def fukui_scf(scf, mol, dm0):
