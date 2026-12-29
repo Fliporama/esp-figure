@@ -13,6 +13,9 @@ What is still open, by size. Finished work and the dated development log are in 
   printed view reproduces the picture.
 - **No automatic view for NCI pictures**: `--view auto` scores ESP features, not NCI lobes (PAM3 needed a
   hand-picked view).
+- **Boron and Li, Na, Mg, Al, K, Ca, Sc-Zn are refused** although PySCF has 6-31G(d) for them. Boron is the obvious gap; adding
+  elements is a method decision.
+- A closed-shell SMILES of a triplet ground state (`O=O`) runs as a singlet without a warning.
 - IR and IGM in solvent are untested. Raman is not implemented.
 - Smaller presentation options: surface opacity / solid vs. mesh, atom labels and numbering.
 - Optional science: a pentamer (the middle unit is closer to the polymer than a trimer's), 6-31+G(d,p) or
@@ -35,7 +38,6 @@ What is still open, by size. Finished work and the dated development log are in 
 | S7 | `results.json` next to `method.txt`: extrema, energies, level, limits, software versions, `git describe --dirty` | espmap record | Compare runs by script instead of copying numbers; the commit says which code made a figure | 2–3 h |
 | S8 | `render --html`: interactive 3D view (rotate, hover V), same colours and limits | espmap (plotly), EPM-Studio | Pick views, share with people without Python. PyVista exports HTML, no new dependency | 2–3 h |
 | S9 | Rotation GIF/MP4 (`render --movie`) | EPM-Studio, xyzrender | Talks and slides | 2 h |
-| S10 | Warn for gas-phase anions with HOMO > 0 (electron unbound, map follows the basis) | espmap | Cheap guard for charged molecules | < 1 h |
 
 ## Major improvements (days each)
 
@@ -62,8 +64,6 @@ sanity check first.
   number in a caption gets an error bar; the test keeps the README in line with the data. Cost: long runs + 1 day.
 - **M6. Installable package and notebook.** `pip install esp-figure` with an `esp-figure` command, and one Colab
   notebook (SMILES in, figures and caption out), for users without this setup. Cost: 1–2 days.
-- **M7. Input from drawing files** (`.mol`, `.sdf`, ChemDraw `.cdxml`) with a check for 2D drawings (discard the
-  coordinates, generate a conformer, say so) and a stereo check like the SMILES guard. Cost: 1–2 days.
 - **M8. Solvent reaction-field option**: `--include-reaction-field` also maps the potential of the continuum's
   surface charges, so both solvent conventions can be shown (espmap: they nearly cancel the solvent shift of the
   extrema). Cost: ~1 day.

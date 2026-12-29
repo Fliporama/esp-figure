@@ -3,14 +3,14 @@ import os, re, shutil, sys, time
 from pathlib import Path
 import numpy as np
 
-from .constants import (B2A, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
-from .geometry import read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, geometry
+from .constants import (B2A, H2EV, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, UV_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
+from .geometry import read_input, read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, no_basis, no_radius, geometry
 from .surface import read_cube, esp_at, esp_local_extrema
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
 from .records import SCHEMA, check_settings, code_version, publish, same_xyz, software, write_json
 
 
-def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
+def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
          orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False):
     if uvvis and (solvent or spin):   # ponytail: TD-DFT with PCM and UKS TD-DFT are untested; refused for now
         sys.exit("--uvvis is not supported yet with --solvent or --spin")
@@ -26,10 +26,15 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         sys.exit(f"--charges must be mk or chelpg, got {charges}")
     if fukui and spin:   # ponytail: N+-1 of a radical would be singlet or triplet; not decided, so refused
         sys.exit("--fukui needs a closed-shell molecule (--spin 0): N+1 and N-1 are then doublets")
+    if nci_step is not None and not (nci and nci_step > 0):
+        sys.exit("--nci-step needs --nci and a spacing > 0 (bohr)")
+    if not name.strip(" .") or "/" in name or "\\" in name:   # "" would write into runs/ itself, "../x" outside it
+        sys.exit(f"--name must be a plain folder name, got {name!r}; results go to runs/<name>/")
+    smi, given, charge = read_input(spec, charge)   # smi: SMILES (also of a 2D drawing); given: 3D coordinates from a file
     out = Path(root) / name
     log = out / "method.txt"
     level = "B3LYP-D3(BJ)/6-31G(d)" if d3 else LEVEL
-    heavy = heavy_atoms(read_xyz(spec)[0]) if spec.endswith(".xyz") else []   # SMILES with Z > 36: refused in geometry()
+    heavy = heavy_atoms(given[0]) if given else []   # SMILES with Z > 36: refused in geometry()
     if heavy:
         level += f" + {HEAVY_BASIS}/ECP ({', '.join(heavy)})"
     if heavy and uvvis:   # ponytail: 6-31+G(d) next to def2/ECP untested
@@ -48,8 +53,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             sys.exit(f"unknown solvent {solvent}; supported: {', '.join(SOLVENTS)}")
         level += f" + IEF-PCM({solvent}, eps {SOLVENTS[solvent]})"
     settings = dict(level=level, ref_level=bool(ref_level), rerank=rerank, opt=bool(opt), opt_conv=opt_conv if opt else None,
-                    no_hbond=bool(no_hbond), rho=ISO, grid=GRID, margin=MARGIN,
-                    charge=charge if spec.endswith(".xyz") else None)   # a SMILES carries its own charge
+                    no_hbond=bool(no_hbond), rho=ISO, grid=GRID, margin=MARGIN, charge=charge)
     if log.exists() and not force:
         text = log.read_text(encoding="utf-8")
         first = text.splitlines()[0]
@@ -58,8 +62,10 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
         # a recompute (for --orbitals/--freq) must not silently swap an optimised geometry for a draft one, or vice versa
         check_settings(out, settings)
         # the file may have changed under the same name; the geometry a run started from is its mol.xyz, or frame 1 of the --opt
-        if spec.endswith(".xyz") and not same_xyz(out / ("opt_traj.xyz" if opt else "mol.xyz"), *read_xyz(spec)):
+        if given and not same_xyz(out / ("opt_traj.xyz" if opt else "mol.xyz"), *given[:2]):
             sys.exit(f"{out} was computed from different coordinates than {spec} has now. Use another --name, or --force.")
+        if smi and smi != spec and f"read as {smi} " not in text:
+            sys.exit(f"{spec} has changed since {out} was computed. Use another --name, or --force.")
         if (all((out / k).exists() for k in ("mol.xyz", "surf.vtk"))
                 and (not orbitals or ("\nHOMO: " in text and (out / "homo.cube").exists() and (out / "lumo.cube").exists()))
                 and (not freq or "frequencies (cm-1)" in text)
@@ -76,7 +82,6 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             if "(converged: False)" in text:
                 print("WARNING: an SCF of this run did not converge; results are not trustworthy", file=sys.stderr)
             return out
-    out.mkdir(parents=True, exist_ok=True)
     import pyscf, rdkit
     from pyscf import gto, dft
     from pyscf.tools import cubegen
@@ -87,9 +92,15 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     t0, version = time.time(), code_version()   # now: the code may be edited during a long run
     sym, xyz, charge, geo, rdm = geometry(spec, charge, no_hbond, top=rerank, spin=spin)
     frags = igm_fragments(igm_frags, sym, xyz[0] if rerank else xyz) if igm else None   # before any SCF: fail fast
-    if ref_level and "Br" in sym:
-        sys.exit(f"--ref-level: PySCF has no {REF_BASIS} basis for Br")
-    src = xyz_origin(spec) if spec.endswith(".xyz") else None   # (run, level) of an optimised mol.xyz input
+    for option, on, basis in (("--ref-level", ref_level, REF_BASIS), ("--uvvis", uvvis, UV_BASIS)):   # 4p elements
+        miss = no_basis(basis, sym) if on else []
+        if miss:
+            sys.exit(f"{option}: PySCF has no {basis} basis for {', '.join(miss)}")
+    guess = ", ".join(no_radius(sym)) if solvent else ""
+    if guess:
+        print(f"WARNING: no van der Waals radius for {guess} in PySCF's solvent model; 2.0 Å assumed", file=sys.stderr)
+    out.mkdir(parents=True, exist_ok=True)   # only now: refused input leaves no empty run folder
+    src = xyz_origin(spec)   # (run, level) of an optimised mol.xyz input
     # Restart: --opt appends every step to opt_traj.xyz; a rerun resumes from the last frame (after a crash: no method.txt;
     # or a finished run recomputed for --orbitals/--freq).
     traj, tag, done = out / "opt_traj.xyz", f"{spec} | {level} | charge {charge} | no-hbond {no_hbond} | rerank {rerank}", 0
@@ -100,7 +111,7 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     if opt and traj.exists():
         if rerank and not rr.exists():
             sys.exit(f"{traj} exists but {rr.name} is missing. Delete the trajectory, or use --force.")
-        if spec.endswith(".xyz") and not same_xyz(traj, sym, xyz):
+        if given and not same_xyz(traj, *given[:2]):
             sys.exit(f"{traj} started from different coordinates than {spec} has now. Delete it, or use --force.")
         L = traj.read_text(encoding="utf-8").splitlines()
         done = len(L) // (len(sym) + 2)                  # complete frames; a frame cut off by a kill is dropped
@@ -241,9 +252,16 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
             print(f"WARNING: <S^2> {s2:.4f} vs {ideal:.4f}: spin contamination > 10 %", file=sys.stderr)
         disp += (f"\n<S^2>: {s2:.4f} (UKS, N_alpha - N_beta = {spin}; pure spin state {ideal:.4f}"
                  f"{'; WARNING: spin contamination > 10 %' if bad else ''}; ESP from the total density)")
+    homo = mf.mo_energy[mf.mo_occ > 0].max() * H2EV   # same expression for RKS and UKS (alpha and beta rows)
+    if charge < 0 and not solvent and homo > 0:
+        warn = (f"gas-phase anion with its HOMO above zero ({homo:+.2f} eV): the extra electron is not bound at this level and "
+                "only held by the finite basis, so the ESP map depends on the basis set; use --solvent water")
+        print(f"WARNING: {warn}", file=sys.stderr)
+        disp += f"\nWARNING: {warn}"
     if solvent:
         ws = mf_g.with_solvent
         disp += (f"\nsolvent: implicit {solvent}, IEF-PCM eps {ws.eps} (PySCF; default vdW radii x {ws.vdw_scale}, "
+                 + (f"WARNING: no tabulated radius for {guess}, 2.0 Å assumed, " if guess else "") +
                  f"Lebedev order {ws.lebedev_order}), in the SCF"
                  f"{' and the optimisation' if opt else f' and the optimisation of run {src[0]}' if src and 'IEF-PCM' in src[1] else ' only (geometry not optimised in solvent)'}; "
                  "SCF energy is the total energy in solvent; mapped ESP is "
@@ -260,12 +278,12 @@ def calc(spec, name, charge=0, opt=False, force=False, no_hbond=False, root="run
     write_json(out / "results.json", {
         "schema": SCHEMA, "code_version": version, "software": software(), "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "units": "in the key names; _au = atomic units (energies: hartree, ESP: hartree/e); 1 bohr = 0.529177 Å; atoms in mol.xyz order",
-        "input": Path(spec).name if spec.endswith(".xyz") else spec,   # never a path: may hold a user name
+        "input": Path(spec).name if given or smi != spec else spec,   # never a path: may hold a user name
         "name": name, "charge": charge, "spin": spin, "elements": sym, "coordinates_angstrom": xyz,
         "geometry": geo, "geometry_level": level, "analysis_level": alevel,
         "solvent": {"name": solvent, "eps": SOLVENTS[solvent], "geometry_level_model": "IEF-PCM",
                     "analysis_model": "SMD" if ref_level else "IEF-PCM"} if solvent else None,
-        "settings": {**settings, "charge": charge},
+        "settings": settings,
         "energies_hartree": {"scf": mf.e_tot, "dispersion": edisp, "geometry_level_scf": mf_g.e_tot if ref_level else None,
                              "rerank": es or [float(e) for e in re.findall(r"-\d+\.\d{8}", rrtext)] or None},
         "scf_converged": bool(mf.converged), "geometry_level_scf_converged": bool(mf_g.converged),

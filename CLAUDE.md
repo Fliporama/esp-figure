@@ -147,7 +147,9 @@ extremes grow ~20–25 % (−0.089 to +0.108): use ±0.10 / ±0.05 (`--limit 0.1
    geometry alone; `hbonds()` requires the acceptor > 3 bonds away.
 8. **Local ESP extrema: prominence doesn't separate meaningful from trivial ones.** PAM3's carbonyl O minima stand
    out by only 1.2–1.8 kcal/mol, like the trivial ones; the sign does (minimum V > 0, maximum V < 0 = not drawn).
-9. **Planar molecules**: coordinates like `-9e-06` written in scientific notation break RDKit's XYZ reader;
+9. **A SMILES with several molecules** (`O.O`, salts): RDKit embeds the parts on top of each other and MMFF ignores contacts between
+   them, so it is refused. Molecules without MMFF94 parameters (HCl, CO, O3) run on the raw embedding, with a warning: use `--opt`.
+10. **Planar molecules**: coordinates like `-9e-06` written in scientific notation break RDKit's XYZ reader;
    `mol_from_xyz` writes fixed-point.
 
 ## Open work
