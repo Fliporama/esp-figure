@@ -88,10 +88,11 @@ def crop_map(path):
     parts, n = label(img.min(axis=2) < 0.995, np.ones((3, 3)))
     size = np.bincount(parts.ravel())
     size[0] = 0
-    for i, box in enumerate(find_objects(parts), 1):         # corner notes: small pieces of pure grey, away from the molecule
+    for i, box in enumerate(find_objects(parts), 1):         # corner notes, letters of a large (--text) colour bar title: small
+                                                             # pieces of pure grey, away from the molecule
         px = img[box][parts[box] == i]
         if i != size.argmax() and np.ptp(px, axis=1).max() < 0.02 and (
-                box[0].stop < 0.12 * len(img) or box[0].start > 0.88 * len(img)):
+                box[0].stop < 0.12 * len(img) or box[0].start > 0.88 * len(img) or box[1].start > 0.9 * img.shape[1]):
             img[box][parts[box] == i] = 1
     ink = img.min(axis=2) < 0.97
     r, c = np.flatnonzero(ink.any(1)), np.flatnonzero(ink.any(0))
@@ -333,7 +334,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
                        (f", {nw} of unexpected sign not drawn" if nw else "") + ": see extrema.txt", position=(30 * u, win[1] - 50 * fs),
                        font_size=14 * fs, color="black")
         if front:
-            p.add_point_labels(np.array([e["point"] for e in front]), [f"{e['value']:+.3f}" for e in front], font_size=round(22 * fs),
+            p.add_point_labels(np.array([e["label"] for e in front]), [f"{e['value']:+.3f}" for e in front], font_size=round(22 * fs),
                                point_size=1, shape_opacity=0.7, always_visible=True, show_points=False)
         back = [f"V_s,{e['kind']} {e['value']:+.3f} a.u. at {e['atom']}: back side, not visible" for e in ex if not e["front"]]
         if back:
@@ -411,21 +412,26 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
     def px_per_A(p):   # at the centre of the picture; the camera has perspective, so nearer parts are drawn larger
         return win[1] / (2 * p.camera.distance * np.tan(np.radians(p.camera.view_angle / 2)))
 
-    def eye_of(v):     # position of the ESP pictures' camera (tilt 0) for a view direction
+    def eye_of(v):     # the ESP pictures' camera (tilt 0) for a view direction: position, and world -> picture matrix
         p = pv.Plotter(off_screen=True, window_size=win)
         p.add_mesh(surf)
         aim(p, view=v)
-        eye = np.array(p.camera.position)
+        eye, m = np.array(p.camera.position), p.camera.GetCompositeProjectionTransformMatrix(win[0] / win[1], 0, 1)
         p.close()
-        return eye
+        return eye, np.array([[m.GetElement(i, j) for j in range(4)] for i in range(4)])
 
     unlabelled, scales = {}, {}
-    eye = eye_of(view)
+    eye, proj = eye_of(view)
     nrm = surf.compute_normals(point_normals=True, cell_normals=False).point_data["Normals"]
     for e in ends + loc:   # on the back if the surface lies between the point and the camera
         n = nrm[surf.find_closest_point(e["point"])]
         n = n if n @ (e["point"] - xyz.mean(0)) > 0 else -n   # outward
         e["normal"] = n
+        h = proj @ [*e["point"], 1]
+        # the value is written to the right of the point (~75 px); to the left of it where it would run into the colour bar
+        left = (1 + h[0] / h[3]) / 2 * win[0] + 85 * fs > 0.86 * win[0]
+        px = np.linalg.norm(proj[0, :3]) * win[0] / 2 / h[3]          # pixels per Å at the point
+        e["label"] = e["point"] - left * 75 * fs / px * proj[0, :3] / np.linalg.norm(proj[0, :3])
         # From just off the surface (a ray from a rim point would graze it) to the camera itself: the camera has
         # perspective, so a ray parallel to the view direction misses lobes in front of off-centre points (2026-11-18).
         start = e["point"] + 0.24 * n         # top of the 0.12 Å ball drawn 0.12 Å off the surface
@@ -589,7 +595,7 @@ def render(name, style="both", limit=None, view=None, root="runs", extrema=False
         tries = [e["view"] for e in hidden] + [",".join(f"{c:.2f}" for c in auto_view(surf, sym, xyz))]
         good = None
         for v in tries:
-            at = eye_of([float(c) for c in v.split(",")])
+            at = eye_of([float(c) for c in v.split(",")])[0]
             if not any(len(surf.ray_trace(e["start"], at)[0]) for e in ends):
                 good = v
                 break

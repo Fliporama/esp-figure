@@ -49,6 +49,14 @@ if good.group(2) == "shows both":
     render("water", style="rwb", root=R, view=[float(c) for c in good.group(1).split(",")])
     assert "hidden in" not in (w / "caption.txt").read_text(encoding="utf-8")
 
+# the maximum sits at the right edge: its label must stay clear of the colour bar, and the panel crop free of the bar's title
+from espfig.figures import crop_map
+render("water", style="rwb", root=R, view=[0, 0, 1])
+plain = crop_map(w / "rwb_esp.png").shape
+render("water", style="rwb", root=R, view=[0, 0, 1], extrema=True, text=2)
+gap = png(w)[300:, 1330:1400]             # between the sphere and the bar, below the bar's title
+assert gap.min() == 255, "something is drawn between the molecule and the colour bar"
+assert abs(crop_map(w / "rwb_esp.png").shape[1] - plain[1]) < 60, (crop_map(w / "rwb_esp.png").shape, plain)
 render("water", style="rwb", root=R, view=[0, 0, 1])
 base = png(w)
 assert base.shape == (1000, 1600, 3), base.shape
@@ -99,7 +107,7 @@ render("co2", style="rwb", root=R, extrema=True, view=[1, 0, 0])     # leaves a 
 def widths(**k):
     panel(["water", "co2"], ["a", "b"], style="rwb", out=str(R / "p.png"), root=R, **k)
     img = png(R, "p.png")[..., :3]
-    half, end = int(img.shape[1] * 0.46), int(img.shape[1] * 0.91)     # the colour bar starts at 0.92
+    half, end = int(img.shape[1] * 0.46), int(img.shape[1] * 0.90)     # the maps end at 0.883, the colour bar starts at 0.909
     row = img[int(img.shape[0] * 0.55)].min(axis=1) < 245
     return [np.ptp(np.flatnonzero(row[a:b])) for a, b in ((0, half), (half, end))], (R / "p.txt").read_text(encoding="utf-8")
 
