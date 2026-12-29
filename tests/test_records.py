@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory() as root:
     same("ESP range", [S["esp_min_au"], S["esp_max_au"]], num(r"^ESP range on surface: (\S+)") + num(r"^ESP range.* to (\S+)"), 5e-5)
     same("extremum", min(e["esp_au"] for e in S["local_extrema"]), S["esp_min_au"], 1e-12)
     same("vertices", [S["vertices"]], num(r"(\d+) vertices"), 0)
+    same("area", [S["statistics"]["area"]], num(r"^surface statistics: .*?area (\S+)"), 5e-3)
+    assert S["problems"] == []
     same("steps", [d["optimisation"]["steps_this_run"]], num(r"^optimisation steps: (\d+)"), 0)
     same("HOMO", [d["orbitals"]["homo_ev"], d["orbitals"]["lumo_ev"]], num(r"^HOMO: (\S+)") + num(r"^LUMO: (\S+)"), 5e-5)
     same("frequencies", d["frequencies"]["harmonic_unscaled_cm-1"], num(r"^frequencies \(cm-1\): (.+)"), 0.05)

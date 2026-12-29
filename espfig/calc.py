@@ -4,14 +4,17 @@ from pathlib import Path
 import numpy as np
 
 from .constants import (B2A, H2EV, ISO, GRID, MARGIN, SOLV_NOTE, OPT_CONV, HB_CUT, LEVEL, REF_BASIS, UV_BASIS, MULTIWFN, SOLVENTS, PAM3, HEAVY_BASIS)
-from .geometry import read_input, read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, no_basis, no_radius, geometry
+from .geometry import read_input, read_xyz, xyz_origin, xyz_text, hbonds, heavy_atoms, no_basis, no_radius, geometry, mol_from_xyz
 from .surface import read_cube, esp_at, esp_local_extrema
+from .surfstats import surface_check, surface_stats, write_stats
 from .analyses import (igm_fragments, run_nci, run_igm, run_charges, run_fukui, run_orbitals, run_freq, run_ir, run_uvvis)
 from .records import SCHEMA, check_settings, code_version, publish, same_xyz, software, write_json
 
 
 def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="runs", d3=False, solvent=None, rerank=0,
-         orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False):
+         orbitals=False, opt_conv="gau", freq=False, spin=0, charges=None, nci=False, fukui=False, nci_step=None, ir=False, igm=False, igm_frags=None, uvvis=False, ref_level=False, grid=GRID):
+    if grid < 20:
+        sys.exit(f"--grid: at least 20 points per axis, got {grid}")
     if uvvis and (solvent or spin):   # ponytail: TD-DFT with PCM and UKS TD-DFT are untested; refused for now
         sys.exit("--uvvis is not supported yet with --solvent or --spin")
     import glob
@@ -53,7 +56,7 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
             sys.exit(f"unknown solvent {solvent}; supported: {', '.join(SOLVENTS)}")
         level += f" + IEF-PCM({solvent}, eps {SOLVENTS[solvent]})"
     settings = dict(level=level, ref_level=bool(ref_level), rerank=rerank, opt=bool(opt), opt_conv=opt_conv if opt else None,
-                    no_hbond=bool(no_hbond), rho=ISO, grid=GRID, margin=MARGIN, charge=charge)
+                    no_hbond=bool(no_hbond), rho=ISO, grid=grid, margin=MARGIN, charge=charge)
     if log.exists() and not force:
         text = log.read_text(encoding="utf-8")
         first = text.splitlines()[0]
@@ -216,14 +219,20 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
     (out / "mol.xyz").write_text(xyz_text(sym, xyz, name))
 
     # Surface: isosurface of the density. ESP only at its vertices (full-grid ESP is >10x slower).
-    cubegen.density(mol, str(out / "dens.cube"), dm, nx=GRID, ny=GRID, nz=GRID, margin=MARGIN)
-    surf = read_cube(out / "dens.cube").contour([ISO], scalars="rho").smooth_taubin(n_iter=30).compute_normals()
+    cubegen.density(mol, str(out / "dens.cube"), dm, nx=grid, ny=grid, nz=grid, margin=MARGIN)
+    cube = read_cube(out / "dens.cube")
+    surf = cube.contour([ISO], scalars="rho").smooth_taubin(n_iter=30).compute_normals()
+    from rdkit import Chem
+    check, bad = surface_check(surf, cube, len(Chem.GetMolFrags(mol_from_xyz(sym, xyz))), mol.nelectron)
+    if bad:   # now, before the slow ESP and analyses
+        print(f"WARNING: {'; '.join(bad)}; the picture and the ESP range are not trustworthy", file=sys.stderr)
     pts = surf.points / B2A
     V = esp_at(mol, dm, pts)
     surf.point_data["esp"] = V
     surf.save(out / "surf.vtk")
+    check += write_stats(out, surf, sym, xyz)
     t2 = time.time()
-    orb = run_nci(mol, dm, out, rec, nci_step) if nci else ""
+    orb = run_nci(mol, dm, out, rec, nci_step, grid) if nci else ""
     if igm:
         orb += run_igm(mf, sym, xyz, frags, igm_frags is not None, out, rec)
     if charges:
@@ -231,7 +240,7 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
     if fukui:
         orb += run_fukui(mf, scf, build, sym, xyz, charge, alevel, ref_level, out, rec)
     if orbitals:
-        orb += run_orbitals(mol, mf, out, rec)
+        orb += run_orbitals(mol, mf, out, rec, grid)
     if freq:
         text, freqs, modes = run_freq(mol_g, mf_g, opt, src, level, rec)
         orb += text
@@ -290,8 +299,9 @@ def calc(spec, name, charge=None, opt=False, force=False, no_hbond=False, root="
         "optimisation": {"steps_this_run": len(steps), "resumed_from_step": done, "energies_hartree": steps} if opt else None,
         "dipole_debye": np.linalg.norm(mf.dip_moment(unit="Debye", verbose=0)) if charge == 0 else None,   # ion: depends on the origin
         "intramolecular_hbonds": nhb,
-        "surface": {"rho_au": ISO, "grid_points_per_axis": GRID, "margin_bohr": MARGIN, "vertices": len(pts),
-                    "esp_min_au": V.min(), "esp_max_au": V.max(),
+        "surface": {"rho_au": ISO, "grid_points_per_axis": grid, "margin_bohr": MARGIN, "vertices": len(pts),
+                    "esp_min_au": V.min(), "esp_max_au": V.max(), "problems": bad,
+                    "statistics": {"units": "Å^3, Å^2; V in a.u.", **surface_stats(surf)},
                     "local_extrema": [{"kind": e["kind"], "esp_au": e["value"], "nearest_atom": e["atom"], "position_angstrom": e["point"]}
                                       for e in esp_local_extrema(surf, sym, xyz)]},
         **rec,   # the optional analyses
@@ -306,9 +316,9 @@ geometry: {geo}{f"{chr(10)}optimisation steps: {len(steps)} (this run; trajector
 intramolecular H-bonds in final geometry (H···N/O < {HB_CUT} Å): {"n/a" if nhb is None else nhb}
 level of theory: {level}, density fitting (PySCF default auxiliary basis); ESP integrals exact
 SCF energy: {mf.e_tot:.8f} Eh (converged: {mf.converged}){disp}
-{rrtext}surface: electron density isosurface rho = {ISO} a.u. (grid {GRID}^3, margin {MARGIN} bohr), {len(pts)} vertices
+{rrtext}surface: electron density isosurface rho = {ISO} a.u. (grid {grid}^3, margin {MARGIN} bohr), {len(pts)} vertices
 ESP range on surface: {V.min():.4f} to {V.max():.4f} a.u.
-{orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
+{check}{orb}software: PySCF {pyscf.__version__}, RDKit {rdkit.__version__}, NumPy {np.__version__}
 wall time: {time.time() - t0:.0f} s
 caption: Electrostatic potential mapped onto the {ISO} a.u. electron-density isosurface, computed at the {alevel} level with PySCF {pyscf.__version__} ({geo}).{SOLV_NOTE if solvent else ""}
 """)

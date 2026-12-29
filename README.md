@@ -66,6 +66,8 @@ This is a draft: a force-field geometry in the gas phase. Everything is in `runs
 | `rainbow_esp.png`, `rwb_esp.png` | the ESP map in two colour styles; red = negative, blue = positive in both |
 | `method.txt` | what was computed, how, and with which software versions |
 | `caption.txt` | text for the figure caption |
+| `surface.txt` | area, volume and ESP statistics of the surface, also per atom |
+| `results.json` | all numbers of the run, for scripts |
 | `mol.xyz` | the geometry, in Å |
 
 `runs/` is not part of the repository: copy run folders yourself to move results between machines.
@@ -122,6 +124,7 @@ In `method.txt`:
 - `geometry` says `optimised`, not only `(draft)`;
 - `SCF energy` says `converged: True`;
 - `ESP range on surface` lies inside your colour limits;
+- `surface check` says `closed, clear of the grid box`;
 - there is no `WARNING`. For example, a gas-phase anion that can't hold its extra electron gets one: use `--solvent water`.
 
 A flexible molecule has many shapes and the figure shows one. Say which in the caption, and compare several before claiming
@@ -160,6 +163,7 @@ anything that depends on shape. `--no-hbond` starts from a shape without an inte
 | `--igm` (`--igm-frags "1-3;4-6"`) | IGMH weak-interaction plot via **Multiwfn** (needs a manual install, see below) → `igm.png` |
 | `--uvvis` | UV-Vis by TD-DFT: 10 singlet states, 6-31+G(d), Gaussian FWHM 0.3 eV → `uvvis.csv`, `uvvis.png`. **Unvalidated**; gas phase, closed shell only. 10 states cover only the lowest bands: check that the band you care about lies below the last state |
 | `--spin N` | open-shell molecules (UKS), `.xyz` input only |
+| `--grid N` | points per axis of the density grid (default 100); finer for big molecules whose surface looks faceted |
 | `--charge Q` | total charge for `.xyz` input; the other inputs carry their own |
 
 **Multiwfn for `--igm`:** download the Linux noGUI build from the Multiwfn website by hand (it has a CAPTCHA)
@@ -172,6 +176,9 @@ maximum (gold) on the surface, like Multiwfn, and lists them in `extrema.txt` (a
 and 2 minima within 0.2 Å and 0.25 kcal/mol, `tests/test_extrema.py`). Minima above zero and maxima below zero are listed but not drawn. `--hbonds` draws H-bonds as
 dashed lines, `--view auto` picks a camera direction.
 `panel A B --labels a,b` puts several rendered runs side by side with one shared colour bar.
+
+`compare A B` prints a table of energies, ESP extrema, dipoles and H-bonds of finished runs and writes it to `runs/compare.md`. It gives a
+difference only where one is meaningful (same molecule, same level, same solvent) and says why otherwise.
 
 ## Method
 

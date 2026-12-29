@@ -10,7 +10,7 @@ and after render: ball.png, <style>_esp.png, caption.txt (+ homo/lumo .cube/.png
 """
 import argparse
 
-from .constants import OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3
+from .constants import GRID, OPT_CONV, REF_BASIS, MULTIWFN, SOLVENTS, PAM3
 from .calc import calc
 from .figures import panel, render
 from .records import compare
@@ -56,6 +56,8 @@ def main():
     c.add_argument("--ref-level", action="store_true",
                    help=f"surface, ESP and analyses from one PBE0-D3(BJ)/{REF_BASIS} single point (SMD with --solvent), the level "
                         "checked against Gaussian 16; geometry, --freq, --ir stay at the run's level (PAM3: ~5x the SCF time)")
+    c.add_argument("--grid", type=int, default=GRID, metavar="N",
+                   help=f"points per axis of the density, orbital and default NCI grids (default {GRID}); finer for big molecules")
     r = sub.add_parser("render", help="PNGs from an existing run (seconds)")
     r.add_argument("name")
     r.add_argument("--style", choices=["rwb", "rainbow", "both"], default="both")
@@ -79,7 +81,7 @@ def main():
     a = ap.parse_args()
     if a.cmd == "calc":
         calc(a.input, a.name, a.charge, a.opt, a.force, a.no_hbond, d3=a.d3, solvent=a.solvent, rerank=a.rerank,
-             orbitals=a.orbitals, opt_conv=a.opt_conv, freq=a.freq, spin=a.spin, charges=a.charges, nci=a.nci, fukui=a.fukui, nci_step=a.nci_step, ir=a.ir, igm=a.igm, igm_frags=a.igm_frags, uvvis=a.uvvis, ref_level=a.ref_level)
+             orbitals=a.orbitals, opt_conv=a.opt_conv, freq=a.freq, spin=a.spin, charges=a.charges, nci=a.nci, fukui=a.fukui, nci_step=a.nci_step, ir=a.ir, igm=a.igm, igm_frags=a.igm_frags, uvvis=a.uvvis, ref_level=a.ref_level, grid=a.grid)
     elif a.cmd == "panel":
         panel(a.names, a.labels, a.style, a.out)
     elif a.cmd == "compare":

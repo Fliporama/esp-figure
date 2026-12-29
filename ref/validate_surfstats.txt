@@ -1,0 +1,128 @@
+Surface statistics: esp_figure (calc --grid N) against Multiwfn main function 12, same wavefunction, B3LYP/6-31G(d) gas.
+
+=== water (3 atoms, charge +0); --grid 100 = 0.12-0.15 bohr spacing
+         unit             grid 60    grid 80   grid 100   grid 150   grid 200  Mwfn 0.25  Mwfn 0.10  100 vs 0.10
+volume   Å^3              26.2237    26.1915    26.1789    26.1650    26.1603    26.0423    26.1138       +0.25%
+area     Å^2              43.0447    42.9993    42.9816    42.9625    42.9558    42.8973    42.9393       +0.10%
+area+    Å^2              21.3888    21.3738    21.3468    21.3412    21.3336    21.4035    21.3386       +0.04%
+area-    Å^2              21.6560    21.6255    21.6348    21.6213    21.6222    21.4938    21.6007       +0.16%
+mean     kcal/mol          0.6163     0.6226     0.6251     0.6279     0.6289     0.6282     0.6297       -0.005
+mean+    kcal/mol         24.8775    24.9190    24.9614    24.9789    24.9917    24.8468    24.9798       -0.07%
+mean-    kcal/mol        -23.3456   -23.3910   -23.3873   -23.4076   -23.4087   -23.4885   -23.4250       -0.16%
+pi       kcal/mol         24.1138    24.1576    24.1766    24.1956    24.2023    24.1725    24.2051       -0.12%
+var+     (kcal/mol)^2    156.4924   157.6359   157.5488   157.9673   158.0064   159.9094   158.4007       -0.54%
+var-     (kcal/mol)^2    133.9889   134.1477   134.6199   134.6702   134.7929   132.9124   134.5819       +0.03%
+var_tot  (kcal/mol)^2    290.4813   291.7836   292.1687   292.6375   292.7993   292.8218   292.9827       -0.28%
+nu                         0.2485     0.2484     0.2485     0.2484     0.2484     0.2479     0.2483       +0.05%
+min      kcal/mol        -39.4019   -39.4506   -39.5093   -39.6003   -39.6493   -39.6316   -39.6373       -0.32%
+max      kcal/mol         43.3783    43.6943    43.6282    43.6274    43.6574    43.6207    43.6571       -0.07%
+local extrema (min, max): grid 60 (1, 2), grid 80 (1, 2), grid 100 (1, 2), grid 150 (1, 2), grid 200 (1, 2); Multiwfn (1, 2) / (1, 2)
+per atom, grid 100 minus Multiwfn 0.10: area Å^2 (theirs), V_min, V_max, mean V kcal/mol
+  O1     +0.025 ( 14.164)   +0.13   -0.38   +0.04
+  H2     -0.004 ( 14.408)   +0.18   -0.03   -0.02
+  H3     +0.021 ( 14.367)   -0.28   -0.09   +0.00
+V at Multiwfn's 20606 vertices, ours - theirs: mean |d| 0.0001, max 0.0001 kcal/mol; rho there 0.001000-0.001001
+grid 100 raw contour     : rho 0.000979-0.001002; distance from the true rho = 0.001 surface: mean 0.00103, max 0.00403 Å; V -39.532 to 43.573; area 43.005, volume 26.190, var_tot 291.784
+grid 100 Taubin smoothed : rho 0.000976-0.001006; distance from the true rho = 0.001 surface: mean 0.00095, max 0.00411 Å; V -39.509 to 43.628; area 42.982, volume 26.179, var_tot 292.169
+grid 100 smoothing moves a vertex by mean 0.02004, max 0.05261 Å (mostly along the surface); V at a vertex by mean 0.275, max 1.648 kcal/mol
+grid 200 raw contour     : rho 0.000995-0.001001; distance from the true rho = 0.001 surface: mean 0.00025, max 0.00105 Å; V -39.633 to 43.643; area 42.961, volume 26.163, var_tot 292.732
+grid 200 Taubin smoothed : rho 0.000992-0.001002; distance from the true rho = 0.001 surface: mean 0.00023, max 0.00146 Å; V -39.649 to 43.657; area 42.956, volume 26.160, var_tot 292.799
+grid 200 smoothing moves a vertex by mean 0.00999, max 0.02707 Å (mostly along the surface); V at a vertex by mean 0.137, max 0.842 kcal/mol
+
+=== formamide (6 atoms, charge +0); --grid 100 = 0.15-0.17 bohr spacing
+         unit             grid 60    grid 80   grid 100   grid 150   grid 200  Mwfn 0.25  Mwfn 0.10  100 vs 0.10
+volume   Å^3              59.0796    59.0011    58.9631    58.9312    58.9199    58.7152    58.8309       +0.22%
+area     Å^2              77.7806    77.7063    77.6706    77.6403    77.6294    77.5537    77.6047       +0.08%
+area+    Å^2              43.9772    43.9985    43.9694    43.9483    43.9577    43.9324    43.9550       +0.03%
+area-    Å^2              33.8034    33.7079    33.7011    33.6920    33.6718    33.6212    33.6497       +0.15%
+mean     kcal/mol          1.1242     1.1339     1.1395     1.1436     1.1451     1.1483     1.1473       -0.008
+mean+    kcal/mol         19.7953    19.8037    19.8269    19.8451    19.8440    19.8300    19.8444       -0.09%
+mean-    kcal/mol        -23.1665   -23.2355   -23.2417   -23.2509   -23.2658   -23.2629   -23.2759       -0.15%
+pi       kcal/mol         21.1298    21.1603    21.1757    21.1894    21.1944    21.1842    21.1982       -0.11%
+var+     (kcal/mol)^2    158.7270   159.8280   160.1233   160.4103   160.6155   160.5762   160.7878       -0.41%
+var-     (kcal/mol)^2    197.5963   197.7203   198.2383   198.5813   198.5303   198.0847   198.5016       -0.13%
+var_tot  (kcal/mol)^2    356.3232   357.5483   358.3616   358.9917   359.1457   358.6609   359.2893       -0.26%
+nu                         0.2470     0.2472     0.2472     0.2472     0.2472     0.2473     0.2472       -0.03%
+min      kcal/mol        -42.5255   -42.5706   -42.5536   -42.5820   -42.5858   -42.5916   -42.5966       -0.10%
+max      kcal/mol         47.4413    47.5292    47.4493    47.4704    47.4809    47.5018    47.4868       -0.08%
+local extrema (min, max): grid 60 (1, 2), grid 80 (1, 2), grid 100 (1, 2), grid 150 (1, 2), grid 200 (1, 2); Multiwfn (1, 2) / (1, 2)
+per atom, grid 100 minus Multiwfn 0.10: area Å^2 (theirs), V_min, V_max, mean V kcal/mol
+  N1     +0.025 (  3.431)   -0.14   +0.21   +0.02
+  C2     -0.008 (  4.057)   +0.31   +0.11   -0.00
+  O3     +0.054 ( 23.102)   +0.04   +0.36   +0.05
+  H4     -0.002 ( 14.971)   +0.00   -0.04   -0.02
+  H5     +0.005 ( 15.260)   -0.21   -0.06   -0.01
+  H6     -0.008 ( 16.784)   +0.66   -0.10   +0.02
+V at Multiwfn's 36696 vertices, ours - theirs: mean |d| 0.0001, max 0.0002 kcal/mol; rho there 0.000999-0.001001
+grid 100 raw contour     : rho 0.000973-0.001003; distance from the true rho = 0.001 surface: mean 0.00125, max 0.00494 Å; V -42.599 to 47.441; area 77.715, volume 58.987, var_tot 357.866
+grid 100 Taubin smoothed : rho 0.000964-0.001011; distance from the true rho = 0.001 surface: mean 0.00117, max 0.00981 Å; V -42.554 to 47.449; area 77.671, volume 58.963, var_tot 358.362
+grid 100 smoothing moves a vertex by mean 0.02395, max 0.06622 Å (mostly along the surface); V at a vertex by mean 0.228, max 2.629 kcal/mol
+grid 200 raw contour     : rho 0.000993-0.001001; distance from the true rho = 0.001 surface: mean 0.00031, max 0.00125 Å; V -42.594 to 47.479; area 77.640, volume 58.925, var_tot 359.054
+grid 200 Taubin smoothed : rho 0.000989-0.001005; distance from the true rho = 0.001 surface: mean 0.00030, max 0.00240 Å; V -42.586 to 47.481; area 77.629, volume 58.920, var_tot 359.146
+grid 200 smoothing moves a vertex by mean 0.01177, max 0.03162 Å (mostly along the surface); V at a vertex by mean 0.111, max 1.500 kcal/mol
+
+=== acrylic (9 atoms, charge +0); --grid 100 = 0.14-0.22 bohr spacing
+         unit             grid 60    grid 80   grid 100   grid 150   grid 200  Mwfn 0.25  Mwfn 0.10  100 vs 0.10
+volume   Å^3              90.5014    90.3770    90.3255    90.2694    90.2510    89.9794    90.1312       +0.22%
+area     Å^2             107.3305   107.2409   107.2059   107.1625   107.1476   107.0505   107.1141       +0.09%
+area+    Å^2              60.9018    60.9326    60.8895    60.8901    60.8812    60.7985    60.8792       +0.02%
+area-    Å^2              46.4287    46.3084    46.3164    46.2724    46.2663    46.2521    46.2349       +0.18%
+mean     kcal/mol          0.6521     0.6608     0.6640     0.6678     0.6691     0.6708     0.6709       -0.007
+mean+    kcal/mol         11.6975    11.7221    11.7438    11.7576    11.7639    11.7575    11.7659       -0.19%
+mean-    kcal/mol        -13.8365   -13.8937   -13.9020   -13.9252   -13.9303   -13.9027   -13.9384       -0.26%
+pi       kcal/mol         12.5442    12.5804    12.5959    12.6129    12.6186    12.6037    12.6226       -0.21%
+var+     (kcal/mol)^2     91.8510    93.3110    93.6300    94.1602    94.3020    94.0924    94.4655       -0.88%
+var-     (kcal/mol)^2    110.6379   110.7974   110.9994   111.1451   111.2055   111.2411   111.2457       -0.22%
+var_tot  (kcal/mol)^2    202.4889   204.1084   204.6294   205.3053   205.5076   205.3335   205.7113       -0.53%
+nu                         0.2478     0.2482     0.2482     0.2483     0.2483     0.2483     0.2483       -0.06%
+min      kcal/mol        -33.7357   -33.6971   -33.7713   -33.7952   -33.8166   -33.8203   -33.8272       -0.17%
+max      kcal/mol         46.6580    47.7474    47.6921    47.9672    48.0614    48.1118    48.1337       -0.92%
+local extrema (min, max): grid 60 (4, 6), grid 80 (4, 6), grid 100 (4, 6), grid 150 (4, 6), grid 200 (4, 6); Multiwfn (4, 6) / (5, 6)
+per atom, grid 100 minus Multiwfn 0.10: area Å^2 (theirs), V_min, V_max, mean V kcal/mol
+  C1     +0.016 (  3.744)   +0.01   -0.07   +0.01
+  C2     +0.006 (  4.573)   -0.00   +0.18   +0.01
+  C3     -0.001 (  4.709)   -0.27   -0.04   -0.05
+  O4     +0.014 ( 19.587)   +0.06   -0.33   +0.03
+  O5     +0.029 ( 12.510)   +0.06   -0.01   +0.04
+  H6     +0.031 ( 16.590)   -0.11   -0.08   -0.03
+  H7     -0.017 ( 15.592)   +0.45   -0.03   -0.01
+  H8     +0.003 ( 15.745)   -0.23   -0.06   -0.01
+  H9     +0.011 ( 14.066)   -0.54   -0.44   -0.05
+V at Multiwfn's 51408 vertices, ours - theirs: mean |d| 0.0001, max 0.0003 kcal/mol; rho there 0.000999-0.001001
+grid 100 raw contour     : rho 0.000955-0.001005; distance from the true rho = 0.001 surface: mean 0.00146, max 0.00910 Å; V -33.828 to 47.856; area 107.273, volume 90.360, var_tot 204.264
+grid 100 Taubin smoothed : rho 0.000949-0.001024; distance from the true rho = 0.001 surface: mean 0.00143, max 0.01349 Å; V -33.771 to 47.692; area 107.206, volume 90.325, var_tot 204.629
+grid 100 smoothing moves a vertex by mean 0.02645, max 0.07447 Å (mostly along the surface); V at a vertex by mean 0.217, max 2.772 kcal/mol
+grid 200 raw contour     : rho 0.000988-0.001001; distance from the true rho = 0.001 surface: mean 0.00036, max 0.00240 Å; V -33.828 to 48.052; area 107.163, volume 90.259, var_tot 205.378
+grid 200 Taubin smoothed : rho 0.000984-0.001007; distance from the true rho = 0.001 surface: mean 0.00036, max 0.00318 Å; V -33.817 to 48.061; area 107.148, volume 90.251, var_tot 205.508
+grid 200 smoothing moves a vertex by mean 0.01318, max 0.04129 Å (mostly along the surface); V at a vertex by mean 0.106, max 1.548 kcal/mol
+
+=== ammonium (5 atoms, charge +1); --grid 100 = 0.15-0.15 bohr spacing
+         unit             grid 60    grid 80   grid 100   grid 150   grid 200  Mwfn 0.25  Mwfn 0.10  100 vs 0.10
+volume   Å^3              30.2816    30.2387    30.2219    30.2044    30.1980    30.0721    30.1451       +0.25%
+area     Å^2              47.5998    47.5431    47.5200    47.4959    47.4871    47.4259    47.4682       +0.11%
+area+    Å^2              47.5998    47.5431    47.5200    47.4959    47.4871    47.4259    47.4682       +0.11%
+area-    Å^2               0.0000     0.0000     0.0000     0.0000     0.0000     0.0000     0.0000          n/a
+mean     kcal/mol        171.4488   171.5764   171.6298   171.6847   171.7044   171.7329   171.7301       -0.100
+mean+    kcal/mol        171.4488   171.5764   171.6298   171.6847   171.7044   171.7329   171.7301       -0.06%
+mean-    kcal/mol             nan        nan        nan        nan        nan        nan        nan          n/a
+pi       kcal/mol          3.6380     3.6613     3.6743     3.6904     3.6967     3.6867     3.7015       -0.73%
+var+     (kcal/mol)^2     18.2299    18.4804    18.6037    18.7701    18.8328    18.7407    18.8821       -1.47%
+var-     (kcal/mol)^2      0.0000     0.0000     0.0000     0.0000     0.0000     0.0000     0.0000          n/a
+var_tot  (kcal/mol)^2     18.2299    18.4804    18.6037    18.7701    18.8328    18.7407    18.8821       -1.47%
+nu                         0.0000     0.0000     0.0000     0.0000     0.0000     0.0000     0.0000          n/a
+min      kcal/mol        163.6026   163.9446   163.9069   164.1002   164.0753   164.1446   164.1370       -0.14%
+max      kcal/mol        180.2355   180.5788   180.2365   180.2868   180.2934   180.3318   180.2923       -0.03%
+local extrema (min, max): grid 60 (4, 4), grid 80 (4, 4), grid 100 (4, 4), grid 150 (4, 4), grid 200 (4, 4); Multiwfn (4, 4) / (4, 4)
+per atom, grid 100 minus Multiwfn 0.10: area Å^2 (theirs), V_min, V_max, mean V kcal/mol
+  N1   no surface in Multiwfn; ours 0.000 Å^2
+  H2     +0.025 ( 11.878)   -0.23   -0.05   -0.11
+  H3     +0.002 ( 11.851)   -0.23   -0.14   -0.10
+  H4     -0.004 ( 11.869)   -0.09   -0.44   -0.08
+  H5     +0.028 ( 11.870)   -0.23   -0.17   -0.10
+V at Multiwfn's 22966 vertices, ours - theirs: mean |d| 0.0001, max 0.0002 kcal/mol; rho there 0.000999-0.001001
+grid 100 raw contour     : rho 0.000973-0.001003; distance from the true rho = 0.001 surface: mean 0.00120, max 0.00467 Å; V 163.937 to 180.302; area 47.549, volume 30.236, var_tot 18.445
+grid 100 Taubin smoothed : rho 0.000973-0.001017; distance from the true rho = 0.001 surface: mean 0.00110, max 0.00451 Å; V 163.907 to 180.237; area 47.520, volume 30.222, var_tot 18.604
+grid 100 smoothing moves a vertex by mean 0.02241, max 0.05923 Å (mostly along the surface); V at a vertex by mean 0.146, max 0.696 kcal/mol
+grid 200 raw contour     : rho 0.000993-0.001001; distance from the true rho = 0.001 surface: mean 0.00030, max 0.00120 Å; V 164.084 to 180.292; area 47.494, volume 30.201, var_tot 18.792
+grid 200 Taubin smoothed : rho 0.000991-0.001004; distance from the true rho = 0.001 surface: mean 0.00028, max 0.00153 Å; V 164.075 to 180.293; area 47.487, volume 30.198, var_tot 18.833
+grid 200 smoothing moves a vertex by mean 0.01112, max 0.02910 Å (mostly along the surface); V at a vertex by mean 0.058, max 0.288 kcal/mol

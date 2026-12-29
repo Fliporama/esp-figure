@@ -13,11 +13,11 @@ SCHEMA = 1            # raise when a key changes meaning or disappears, not when
 KCAL = 627.5095       # Hartree -> kcal/mol
 # Files made by calc or render that belong to one set of results: replaced or removed together (see publish)
 DERIVED = ("results.json", "mol.xyz", "dens.cube", "surf.vtk", "homo.cube", "lumo.cube", "rdg.cube", "sl2rho.cube", "dg_inter.cube",
-           "igm_sl2rho.cube", "wfn.molden", "charges.txt", "fukui.txt", "ir_spectrum.csv", "uvvis.csv", "caption.txt", "extrema.txt",
+           "igm_sl2rho.cube", "wfn.molden", "charges.txt", "surface.txt", "fukui.txt", "ir_spectrum.csv", "uvvis.csv", "caption.txt", "extrema.txt",
            "ball.png", "rainbow_esp.png", "rwb_esp.png", "homo.png", "lumo.png", "nci.png", "igm.png", "ir.png", "uvvis.png")
 SETTINGS = {"level": "level of theory", "ref_level": "--ref-level setting", "charge": "charge", "rerank": "--rerank setting",
             "opt": "--opt setting", "opt_conv": "--opt-conv setting", "no_hbond": "--no-hbond setting",
-            "rho": "density isovalue", "grid": "density grid", "margin": "grid margin"}
+            "rho": "density isovalue", "grid": "--grid setting", "margin": "grid margin"}
 
 
 def code_version():
