@@ -79,7 +79,7 @@ force-field draft.
 | `--opt` | DFT geometry optimisation (geomeTRIC); `--opt-conv qchem` for floppy chains. Restarts from `opt_traj.xyz` if interrupted |
 | `--d3` | D3(BJ) dispersion; changes energies, not the ESP |
 | `--solvent water` | implicit water (IEF-PCM) for the SCF, the optimisation and the ESP |
-| `--ref-level` | surface, ESP and the analyses from one extra PBE0-D3(BJ)/6-311+G(d,p) single point (SMD with `--solvent`), the level checked against Gaussian 16; geometry, `--freq` and `--ir` stay at the run's level. Not for Br, ECP atoms or `--spin` |
+| `--ref-level` | surface, ESP and the analyses from one extra PBE0-D3(BJ)/6-311+G(d,p) single point (SMD with `--solvent`), the level checked against Gaussian 16; geometry, `--freq` and `--ir` stay at the run's level. Not for Ga-Kr (incl. Se, Br: no basis in PySCF), ECP atoms or `--spin` |
 | `--rerank N` | DFT single points on the N lowest force-field conformers; continue with the lowest |
 | `--no-hbond` | start from the lowest conformer without an internal H-bond (extended shapes) |
 | `--freq` | harmonic frequencies; 0 imaginary = true minimum (slow: hours and ~10 GB RAM for 35 atoms) |
@@ -91,12 +91,16 @@ force-field draft.
 | `--igm` (`--igm-frags "1-3;4-6"`) | IGMH weak-interaction plot via **Multiwfn** (needs a manual install, see below) → `igm.png` |
 | `--uvvis` | UV-Vis by TD-DFT: 10 singlet states, 6-31+G(d), Gaussian FWHM 0.3 eV → `uvvis.csv`, `uvvis.png`. **Unvalidated**; gas phase, closed shell only. 10 states cover only the lowest bands: check that the band you care about lies below the last state |
 | `--spin N` | open-shell molecules (UKS), `.xyz` input only |
-| `--charge Q` | total charge for `.xyz` input |
+| `--charge Q` | total charge for `.xyz` input; the other inputs carry their own |
 
 **Multiwfn for `--igm`:** download the Linux noGUI build from the Multiwfn website by hand (it has a CAPTCHA)
 and unpack it so that `/root/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it anywhere and point the
 `MULTIWFN` environment variable at the executable (e.g. `export MULTIWFN=$HOME/multiwfn/Multiwfn_noGUI`; a glob works too). Details: `docs/multiwfn-nci-check.md`.
 Every other option works without it.
+
+**Input** is a SMILES string, or an `.xyz`, `.mol`, `.sdf` or ChemDraw `.cdxml` file with one molecule. 3D coordinates are used
+as given; a 2D drawing gets a generated conformer, and `method.txt` shows the SMILES it was read as (check it). Salts and
+complexes need 3D coordinates: a SMILES with `.` is refused, because it doesn't say where the parts sit.
 
 Elements with Z > 36 (e.g. I) are supported from `.xyz` input with def2-SVP + ECP on
 those atoms only. Ga, Ge, As, Se and Kr are supported from `.xyz` with 6-31G(d) (no ECP).
