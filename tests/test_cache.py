@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory() as root:
         render("k", root=root)
         raise AssertionError("rendered a killed run")
     except SystemExit as e:
-        is_(str(e), "not a finished run")
+        is_(str(e), "not finished")
     # killed while the finished files are moved: whatever the point, no method.txt
     n, move = [0], Path.replace
 

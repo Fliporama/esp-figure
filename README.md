@@ -209,11 +209,16 @@ and unpack it so that `~/multiwfn/<version>/Multiwfn_noGUI` exists, or unpack it
 `MULTIWFN` environment variable at the executable (e.g. `export MULTIWFN=$HOME/multiwfn/Multiwfn_noGUI`; a glob works too). Details: `docs/multiwfn-nci-check.md`.
 Every other option works without it.
 
-`render`: `--extrema` marks the ESP minimum and maximum; `--extrema all` also marks every local minimum (cyan) and
+`render`, for the picture itself: `--labels` writes atom numbers, `--labels heavy` without hydrogens; `--size 3200` gives more pixels; `--text 1.6` larger
+numbers for a one-column figure; `--opacity`; `--transparent` background; `--html` an interactive 3D map (`esp.html`, one offline file, shows the ESP
+value under the pointer); `--movie` a rotating GIF.
+
+`render`, for the content: `--extrema` marks the ESP minimum and maximum; `--extrema all` also marks every local minimum (cyan) and
 maximum (gold) on the surface, like Multiwfn, and lists them in `extrema.txt` (acrylic acid matches Multiwfn's 6 maxima
 and 2 minima within 0.2 Å and 0.25 kcal/mol, `tests/test_extrema.py`). Minima above zero and maxima below zero are listed but not drawn. `--hbonds` draws H-bonds as
 dashed lines, `--view auto` picks a camera direction.
-`panel A B --labels a,b` puts several rendered runs side by side with one shared colour bar.
+`panel A B --labels a,b` puts several rendered runs side by side with one shared colour bar; `--same-scale` draws all
+molecules at one scale with a scale bar, `--cols 2` starts a new row after two.
 
 `compare A B` prints a table of energies, ESP extrema, dipoles and H-bonds of finished runs and writes it to `runs/compare.md`. It gives a
 difference only where one is meaningful (same molecule, same level, same solvent) and says why otherwise.

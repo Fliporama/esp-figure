@@ -72,11 +72,24 @@ def main():
                    help="mark the most negative/positive ESP point (V_s,min/max) with values; --extrema all also marks every "
                         "local minimum (cyan) and maximum (gold) and lists them in extrema.txt")
     r.add_argument("--hbonds", action="store_true", help="draw intramolecular H-bonds as dashed lines")
+    r.add_argument("--labels", nargs="?", const=True, choices=["heavy"],
+                   help="write element + number (as in mol.xyz) at the atoms in front; --labels heavy: no hydrogens")
+    r.add_argument("--opacity", type=float, default=0.7, help="ESP surface opacity, 0-1 (default 0.7; 1 hides the molecule)")
+    r.add_argument("--size", type=int, default=1600, metavar="PX",
+                   help="picture width in pixels, height 5/8 of it, everything scaled in proportion (default 1600)")
+    r.add_argument("--text", type=float, default=1.0, metavar="FACTOR",
+                   help="text size factor; 1.6 gives ~6 pt colour-bar numbers in a one-column (85 mm) figure")
+    r.add_argument("--transparent", action="store_true", help="transparent instead of white background (.png with alpha)")
+    r.add_argument("--html", action="store_true",
+                   help="also write esp.html: the map in 3D (rotate, zoom, ESP value under the pointer), one offline file of ~1-2 MB")
+    r.add_argument("--movie", action="store_true", help="also write <style>_movie.gif: one full turn, looping (~1 min per style)")
     q = sub.add_parser("panel", help="rendered ESP maps side by side, one colour bar (seconds)")
     q.add_argument("names", nargs="+", help="run names, already rendered with the same --limit")
     q.add_argument("--labels", type=lambda s: s.split(","), help="panel titles, comma-separated, e.g. folded,extended")
     q.add_argument("--style", choices=["rwb", "rainbow"], default="rainbow")
     q.add_argument("--out", default="runs/panel.png")
+    q.add_argument("--same-scale", action="store_true", help="draw every molecule at the same scale, with a scale bar in Å")
+    q.add_argument("--cols", type=int, choices=range(1, 7), metavar="N", help="panels per row (default: all in one row)")
     m = sub.add_parser("compare", help="energies, ESP extrema, dipole, H-bonds of finished runs in one Markdown table (seconds)")
     m.add_argument("names", nargs="+", help="two or more run names")
     m.add_argument("--out", default="runs/compare.md")
@@ -104,8 +117,9 @@ def main():
         ensemble(a.input, a.name, a.k, a.pick, a.window, a.temp, a.confs, opt=a.opt, freq=a.freq, opt_conv=a.opt_conv, d3=a.d3,
                  solvent=a.solvent, ref_level=a.ref_level)
     elif a.cmd == "panel":
-        panel(a.names, a.labels, a.style, a.out)
+        panel(a.names, a.labels, a.style, a.out, same_scale=a.same_scale, cols=a.cols)
     elif a.cmd == "compare":
         compare(a.names, a.out)
     else:
-        render(a.name, a.style, a.limit, a.view, extrema=a.extrema, hbond_lines=a.hbonds)
+        render(a.name, a.style, a.limit, a.view, extrema=a.extrema, hbond_lines=a.hbonds, labels=a.labels, opacity=a.opacity,
+               size=a.size, text=a.text, transparent=a.transparent, html=a.html, movie=a.movie)
