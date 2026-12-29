@@ -56,12 +56,15 @@ with tempfile.TemporaryDirectory() as root:
     # SMILES and options
     for word, smi in (("bad SMILES", ""), ("bad SMILES", "C1CC"), ("bad SMILES", "mol.pdb"), ("separate", "O.O"),
                       ("separate", "CC(=O)[O-].[NH4+]"), ("radical", "[CH2]"), ("radical", "[CH3]"), ("electrons", "[H+]"),
-                      ("unsupported element(s) *", "*CC*"), ("MMFF94 has no parameters", "FS(F)(F)(F)(F)F")):
+                      ("unsupported element(s) *", "*CC*")):
         refused(word, calc, smi, "bad", root=root)
     refused("contradicts", calc, "[NH4+]", "bad", 0, root=root)
     refused("contradicts", calc, "O", "bad", 1, root=root)
     assert geometry("[NH4+]")[2] == geometry("[NH4+]", 1)[2] == 1
     assert "isotope" in geometry("[2H]O[2H]")[3]
+    for smi in ("Cl", "[C-]#[O+]", "[O-][O+]=O"):            # no MMFF94 parameters: still runs, but says so
+        assert "raw RDKit" in geometry(smi)[3] and "lowest" not in geometry(smi)[3]
+    assert "raw RDKit" not in geometry("CO")[3]
     for name in ("", " ", ".", "..", "a/b", "../b", "/b", "a\\b"):
         refused("--name", calc, "O", name, root=root)
     refused("--nci-step", calc, "O", "bad", root=root, nci=True, nci_step=-0.1)
@@ -105,6 +108,11 @@ with tempfile.TemporaryDirectory() as root:
     refused("0 molecules", geometry, write("empty.mol", ""))
     refused("0 molecules", geometry, write("junk.cdxml", "junk"))
     refused("RDKit cannot read", geometry, write("junk.mol", "junk\n\n\nnot a mol file\n"))
+    for smi in ("CC=NC", "CP(CC)c1ccccc1", "CN1CC1C"):        # loose stereo as SMILES, but 3D coordinates settle it
+        refused("unspecified stereo", geometry, smi)
+        x = Chem.AddHs(Chem.MolFromSmiles(smi))
+        AllChem.EmbedMolecule(x, randomSeed=3)
+        assert "geometry read from" in geometry(write("x.mol", Chem.MolToMolBlock(x)))[3]
     noh = Chem.RemoveHs(m)                                   # 3D heavy atoms only
     refused("H atoms are missing", geometry, write("noh.mol", Chem.MolToMolBlock(noh)))
     refused("no such file", geometry, str(d / "none.sdf"))

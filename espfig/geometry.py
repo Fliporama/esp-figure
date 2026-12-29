@@ -207,17 +207,6 @@ def check_input(sym, charge, spin=0, xyz=False):
         sys.exit(f"--spin {spin} does not fit {n} electrons (N_alpha - N_beta must have the parity of the electron count)")
 
 
-def refuse_loose_stereo(m):
-    from rdkit import Chem
-    # Undefined stereo would make each conformer a random stereoisomer, so "lowest energy" compares different molecules.
-    loose = [f"{'stereocentre at' if s.type.name.startswith('Atom') else 'double bond'} atom {s.centeredOn}"
-             for s in Chem.FindPotentialStereo(m)
-             if s.specified != Chem.StereoSpecified.Specified]
-    if loose:
-        sys.exit(f"unspecified stereo ({', '.join(loose)}): write @/@@ or /\\ into the SMILES, "
-                 f"e.g. syndiotactic PAM3 {PAM3}")
-
-
 def geometry(spec, charge=None, no_hbond=False, top=1, spin=0):
     """SMILES or .xyz/.mol/.sdf/.cdxml file -> symbols, coords (Å), charge, description, RDKit mol (None for .xyz).
     top > 1: coords is a list of the `top` lowest distinct MMFF conformers instead (for DFT re-ranking)."""
@@ -234,8 +223,6 @@ def geometry(spec, charge=None, no_hbond=False, top=1, spin=0):
         if d[i, j] < 0.5:   # shortest real bond: H2, 0.74 Å
             sys.exit(f"{spec}: atoms {i + 1} ({sym[i]}) and {j + 1} ({sym[j]}) are {d[i, j]:.2f} Å apart: "
                      "duplicate atom, or coordinates not in Å")
-        if m:
-            refuse_loose_stereo(m)
         src = xyz_origin(spec)
         return sym, xyz, charge, f"geometry read from {Path(spec).name}" + (
             f" (optimised at {src[1]} in run {src[0]})" if src else ""), m
@@ -248,9 +235,14 @@ def geometry(spec, charge=None, no_hbond=False, top=1, spin=0):
                  "drop the counter-ion or solvent, or give the complex as .xyz")
     if sum(a.GetNumRadicalElectrons() for a in m.GetAtoms()):   # even count, e.g. [CH2]: would silently run as a singlet
         sys.exit(f"{smi} has radical atoms: give the geometry as .xyz, with --spin (N_alpha - N_beta) if it is open-shell")
-    if not AllChem.MMFFHasAllMoleculeParams(Chem.AddHs(m)):   # RDKit would return the raw embedding, all energies -1
-        sys.exit(f"MMFF94 has no parameters for some atoms of {smi}, so no draft geometry can be built; give an .xyz file")
-    refuse_loose_stereo(m)
+    # Undefined stereo would make each conformer a random stereoisomer, so "lowest energy" compares different molecules.
+    # Only here: 3D coordinates define the stereo themselves.
+    loose = [f"{'stereocentre at' if s.type.name.startswith('Atom') else 'double bond'} atom {s.centeredOn}"
+             for s in Chem.FindPotentialStereo(m)
+             if s.specified != Chem.StereoSpecified.Specified]
+    if loose:
+        sys.exit(f"unspecified stereo ({', '.join(loose)}): write @/@@ or /\\ into the SMILES, "
+                 f"e.g. syndiotactic PAM3 {PAM3}")
     m = Chem.AddHs(m)
     # Conformer search: embed many, keep the lowest MMFF energy, so the figure isn't one random shape.
     cids = list(AllChem.EmbedMultipleConfs(m, numConfs=CONFS, randomSeed=7))
@@ -287,9 +279,14 @@ def geometry(spec, charge=None, no_hbond=False, top=1, spin=0):
         xyz = [m.GetConformer(cids[i]).GetPositions() for i in picks]
         how = (f"of the {len(picks)} lowest distinct MMFF minima (heavy-atom RMSD or energy apart by > 0.1 Å / "
                f"0.1 kcal/mol) among {ok.sum()}/{len(cids)}{' H-bond-free' if no_hbond else ''} conformers")
+    ff = "RDKit ETKDG + MMFF94 (draft)"
+    if not AllChem.MMFFHasAllMoleculeParams(m):   # e.g. HCl, CO, O3, SF6: RDKit leaves the raw embedding, all energies -1
+        ff = "raw RDKit ETKDG embedding, MMFF94 has no parameters for it: rough bond lengths and no conformer ranking, use --opt"
+        print(f"WARNING: {smi}: {ff}", file=sys.stderr)
+        how = how.replace("lowest-energy of", "one of")
     if any(a.GetIsotope() for a in m.GetAtoms()):
         how += "; isotope labels ignored (natural-abundance masses, also in --freq)"
     if smi != spec:
         how = f"2D drawing {Path(spec).name} read as {smi} (its flat coordinates discarded), {how}"
     return (sym, xyz, charge,
-            ("syndiotactic H-capped PAM trimer, " if smi == PAM3 else "") + f"{how}, RDKit ETKDG + MMFF94 (draft)", m)
+            ("syndiotactic H-capped PAM trimer, " if smi == PAM3 else "") + f"{how}, {ff}", m)
